@@ -15,6 +15,9 @@ import { authService } from '../services/auth.service'
 import { AuthUser, LoginCredentials, UserRoleCode } from '../types'
 import type { ChangePasswordInput } from '../schemas/password-policy.schema'
 
+// Tiempo máximo para verificar la sesión al abrir la app antes de mostrar el login.
+const SESSION_CHECK_TIMEOUT_MS = 10000
+
 interface AuthContextValue {
   user: AuthUser | null
   isLoading: boolean
@@ -41,11 +44,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshUser = useCallback(async () => {
     try {
       setError(null)
-      const currentUser = await authService.getCurrentUser()
-      setUser(currentUser)
+      // Si la verificación de sesión se cuelga (token viejo, red caída), no dejar la pantalla
+      // en "Verificando sesión..." para siempre: tras el límite se muestra el formulario de login.
+      let timeoutId: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('SESSION_CHECK_TIMEOUT')), SESSION_CHECK_TIMEOUT_MS)
+      })
+      try {
+        const currentUser = await Promise.race([authService.getCurrentUser(), timeout])
+        setUser(currentUser)
+      } finally {
+        clearTimeout(timeoutId)
+      }
     } catch (err: any) {
       console.error('Error al refrescar usuario autenticado:', err)
-      setError(err?.message || 'Error al validar la sesión.')
+      setError(
+        err?.message === 'SESSION_CHECK_TIMEOUT'
+          ? 'No se pudo verificar la sesión a tiempo. Inicia sesión de nuevo.'
+          : err?.message || 'Error al validar la sesión.'
+      )
       setUser(null)
     } finally {
       setIsLoading(false)
@@ -60,22 +77,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUser()
 
     // 2. Suscripción a cambios de sesión de Supabase
-    const { data: authListener } = supabaseClient.auth.onAuthStateChange(async (event: string, session: any) => {
+    // El callback NO debe esperar (await) otras llamadas de Supabase: supabase-js lo ejecuta con el
+    // candado de la sesión tomado, y una consulta adentro espera ese mismo candado. Al abrir el
+    // navegador con un token vencido (equipo apagado toda la noche) el refresco dispara el evento,
+    // la consulta del perfil queda esperando para siempre y la pantalla se queda en
+    // "Verificando sesión...". Por eso la lectura del perfil se hace después, fuera del callback.
+    const { data: authListener } = supabaseClient.auth.onAuthStateChange((event: string, session: any) => {
       if (!isMounted) return
 
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         if (session?.user) {
           // Al refrescar el token se vuelven a leer rol/permisos/sedes, como antes de memoizar el perfil.
           if (event === 'TOKEN_REFRESHED') invalidateCachedUserProfile()
-          const profile = await authService.fetchUserProfile(session.user.id)
-          // Mantener la cookie de sesión al día (las rutas /api validan este token en el servidor)
-          if (session.access_token) {
-            authService.syncAuthCookies(session.access_token, profile?.roleCode || null, session.expires_in || 3600)
-          }
-          if (isMounted) {
-            setUser(profile)
-            setIsLoading(false)
-          }
+          setTimeout(async () => {
+            if (!isMounted) return
+            try {
+              const profile = await authService.fetchUserProfile(session.user.id)
+              // Mantener la cookie de sesión al día (las rutas /api validan este token en el servidor)
+              if (session.access_token) {
+                authService.syncAuthCookies(session.access_token, profile?.roleCode || null, session.expires_in || 3600)
+              }
+              if (isMounted) {
+                setUser(profile)
+                setIsLoading(false)
+              }
+            } catch (err) {
+              console.error('Error al cargar el perfil tras el cambio de sesión:', err)
+              if (isMounted) setIsLoading(false)
+            }
+          }, 0)
         }
       } else if (event === 'SIGNED_OUT') {
         if (isMounted) {

@@ -8,6 +8,8 @@ import { ScrollableTabs } from '@/components/ui/ScrollableTabs'
 import Link from 'next/link'
 import { TreasuryReceiptModal } from './TreasuryReceiptModal'
 import { TreasuryBankAccountCard } from './TreasuryBankAccountCard'
+import { TreasuryPosRefundsPanel } from './TreasuryPosRefundsPanel'
+import { useAuth } from '@/features/auth/hooks/useAuth'
 import { TreasuryPostingResult } from '../types'
 import { SelectField } from '@/components/ui/SelectField'
 import { displayLabel, PAYMENT_METHOD_LABELS } from '@/lib/labels/display-labels'
@@ -16,6 +18,7 @@ const TABS: { id: TreasuryTab; label: string; icon: LightIconName }[] = [
   { id: 'banks', label: 'Cuentas Bancarias y Saldos', icon: 'wallet' },
   { id: 'payments', label: 'Pagos a Proveedores (Egresos)', icon: 'creditCard' },
   { id: 'receipts', label: 'Recaudos de Clientes (Ingresos)', icon: 'receipt' },
+  { id: 'refunds', label: 'Devoluciones POS por Pagar', icon: 'returns' },
   { id: 'movements', label: 'Extracto y Conciliación', icon: 'kardex' },
   { id: 'flow', label: 'Flujo y Enlace Contable', icon: 'accounting' },
 ]
@@ -43,6 +46,9 @@ export function TreasuryPage() {
     getBankLedgerOptions,
     setBankAccountLedger,
   } = useTreasury()
+  const { hasPermission } = useAuth()
+  // Mismo criterio que fn_pay_pos_return_refund (102): treasury.create o administrador.
+  const canPayRefunds = hasPermission('treasury.create')
 
   // Subcuentas PUC de bancos (1110xx corrientes / 1120xx ahorros)
   const [ledgerOptions, setLedgerOptions] = useState<Array<{ id: string; code: string; name: string }>>([])
@@ -641,6 +647,11 @@ export function TreasuryPage() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* DEVOLUCIONES DEL POS POR TRANSFERENCIA (pendientes de pagar al cliente) */}
+          {activeTab === 'refunds' && (
+            <TreasuryPosRefundsPanel bankAccounts={bankAccounts} canPay={canPayRefunds} onPaid={() => loadData()} />
           )}
 
           {/* TAB 4: EXTRACTO Y CONCILIACIÓN BANCARIA */}

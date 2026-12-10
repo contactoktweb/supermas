@@ -13,7 +13,7 @@ import {
   TreasuryPostingResult,
 } from '../types'
 
-export type TreasuryTab = 'banks' | 'payments' | 'receipts' | 'flow' | 'movements'
+export type TreasuryTab = 'banks' | 'payments' | 'receipts' | 'refunds' | 'flow' | 'movements'
 
 export function useTreasury() {
   const { user: authUser } = useAuth()

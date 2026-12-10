@@ -15,6 +15,7 @@ const ACTION_LABELS: Record<string, string> = {
   REDUCE_QUANTITY: 'Redujo cantidad',
   CLEAR_CART: 'Vació factura',
   DISCOUNT: 'Descuento',
+  RETURN: 'Devolución',
 }
 
 const formatCOP = (value: unknown) =>
@@ -32,6 +33,11 @@ function describeEntry(entry: POSAuthorizationLogEntry): string {
       return `De ${d.from_quantity ?? '?'} a ${d.to_quantity ?? '?'} (−${d.removed_quantity ?? '?'}) · ${formatCOP(d.removed_total)}`
     case 'CLEAR_CART':
       return `${d.items_count ?? '?'} producto(s) · ${formatCOP(d.total)}`
+    case 'RETURN': {
+      const items = Array.isArray(d.items) ? d.items : []
+      const units = items.reduce((acc: number, i: any) => acc + (Number(i.quantity) || 0), 0)
+      return `${units} und de ${items.length} producto(s)${d.reason ? ` · ${d.reason}` : ''}`
+    }
     case 'DISCOUNT':
       return `${entry.discountPercent ?? d.discount_percent ?? '?'}%${d.reason ? ` · ${d.reason}` : ''}`
     default:
@@ -225,6 +231,8 @@ export function PosAuthorizationPanel() {
                     <td>
                       {entry.action === 'CLEAR_CART' ? (
                         <span className="text-gray-500">Toda la factura</span>
+                      ) : entry.action === 'RETURN' ? (
+                        <span className="text-gray-500">Venta {entry.details?.sale_number || ''}</span>
                       ) : (
                         <>
                           <strong>{entry.productName || 'Producto'}</strong>

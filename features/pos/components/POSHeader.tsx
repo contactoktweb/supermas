@@ -15,6 +15,8 @@ interface POSHeaderProps {
   cashSession: POSOpenCashSession | null
   cashSessionLoading: boolean
   onOpenDailySales: () => void
+  /** Devolución de una venta del POS (pide el código del encargado) */
+  onOpenReturn?: () => void
   onToggleFullscreen: () => void
   isFullscreen: boolean
   onExit?: () => void
@@ -42,6 +44,7 @@ export function POSHeader({
   cashSession,
   cashSessionLoading,
   onOpenDailySales,
+  onOpenReturn,
   onToggleFullscreen,
   isFullscreen,
   onExit,
@@ -119,6 +122,13 @@ export function POSHeader({
           <AppIcon name="sales" size={15} />
           <span className="pos-header-hide-md">Mis ventas</span>
         </button>
+
+        {onOpenReturn && (
+          <button type="button" onClick={onOpenReturn} className="pos-header-button" title="Devolución de una venta (código del encargado)">
+            <AppIcon name="returns" size={15} />
+            <span className="pos-header-hide-md">Devolución</span>
+          </button>
+        )}
 
         <button
           type="button"

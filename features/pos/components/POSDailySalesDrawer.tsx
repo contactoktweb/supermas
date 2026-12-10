@@ -14,6 +14,7 @@ import {
   ShoppingBag,
   Clock,
   User,
+  Undo2,
 } from 'lucide-react'
 import { displayLabel, PAYMENT_METHOD_LABELS } from '@/lib/labels/display-labels'
 
@@ -25,6 +26,10 @@ interface POSDailySalesDrawerProps {
   cashierName: string
   cashRegisterNumber: string
   onRefresh: () => void
+  /** Abre la devolución de una venta (código del encargado) */
+  onReturnSale?: (saleId: string) => void
+  /** Abre la devolución buscando cualquier venta del POS por número */
+  onSearchReturn?: () => void
 }
 
 export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
@@ -35,6 +40,8 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
   cashierName,
   cashRegisterNumber,
   onRefresh,
+  onReturnSale,
+  onSearchReturn,
 }) => {
   if (!isOpen) return null
 
@@ -77,6 +84,16 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
             </div>
 
             <div className="flex items-center gap-1">
+              {onSearchReturn && (
+                <button
+                  onClick={onSearchReturn}
+                  className="px-2.5 py-1.5 text-xs font-bold text-white rounded-xl bg-red-600/80 hover:bg-red-600 transition-colors flex items-center gap-1"
+                  title="Devolución de cualquier venta del POS (buscar por número)"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  Devolución
+                </button>
+              )}
               <button
                 onClick={onRefresh}
                 disabled={loading}
@@ -206,6 +223,18 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                         <span className="w-2 h-2 rounded-full bg-emerald-500" title="Completada" />
                       </div>
                     </div>
+                    {onReturnSale && sale.saleId && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => onReturnSale(sale.saleId)}
+                          className="text-[11px] font-bold text-red-700 hover:text-red-800 flex items-center gap-1"
+                        >
+                          <Undo2 className="w-3 h-3" />
+                          Devolución
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )
               })

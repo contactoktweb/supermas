@@ -296,7 +296,7 @@ export interface CashOpeningKey {
 }
 
 /** Acciones del POS que exigen código de autorización (migración 099). */
-export type POSAuthorizationAction = 'REMOVE_ITEM' | 'REDUCE_QUANTITY' | 'CLEAR_CART' | 'DISCOUNT'
+export type POSAuthorizationAction = 'REMOVE_ITEM' | 'REDUCE_QUANTITY' | 'CLEAR_CART' | 'DISCOUNT' | 'RETURN'
 
 /** Código de un solo uso generado por el administrador o encargado de caja. */
 export interface POSAuthorizationCode {

@@ -14,6 +14,7 @@ import { POSTicketReceiptModal } from './POSTicketReceiptModal'
 import { POSDailySalesDrawer } from './POSDailySalesDrawer'
 import { POSDiscountModal } from './POSDiscountModal'
 import { POSAuthorizationModal } from './POSAuthorizationModal'
+import { POSReturnModal } from './POSReturnModal'
 import { useCustomerDisplayBroadcast } from '../customer-display/useCustomerDisplayBroadcast'
 
 interface POSViewProps {
@@ -21,6 +22,8 @@ interface POSViewProps {
 }
 
 export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
+  const [isReturnOpen, setIsReturnOpen] = useState(false)
+  const [returnSaleId, setReturnSaleId] = useState<string | null>(null)
   const [isCompanyConfigured, setIsCompanyConfigured] = useState(true)
 
   const {
@@ -214,6 +217,10 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
         cashSession={cashSession}
         cashSessionLoading={cashSessionLoading}
         onOpenDailySales={openDailySales}
+        onOpenReturn={() => {
+          setReturnSaleId(null)
+          setIsReturnOpen(true)
+        }}
         onToggleFullscreen={handleToggleFullscreen}
         isFullscreen={isFullscreen}
         onExit={onExit}
@@ -359,6 +366,26 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
         cashierName={userContext.userName}
         cashRegisterNumber={userContext.cashRegisterNumber || 'CAJA-01'}
         onRefresh={openDailySales}
+        onReturnSale={(id) => {
+          setReturnSaleId(id)
+          setIsReturnOpen(true)
+        }}
+        onSearchReturn={() => {
+          setReturnSaleId(null)
+          setIsReturnOpen(true)
+        }}
+      />
+
+      {/* Devolución con código del encargado (nota crédito y reembolso por el mismo medio) */}
+      <POSReturnModal
+        isOpen={isReturnOpen}
+        saleId={returnSaleId}
+        cashSessionId={cashSession?.id ?? null}
+        onClose={() => setIsReturnOpen(false)}
+        onCompleted={() => {
+          refreshProducts()
+          openDailySales()
+        }}
       />
 
       {/* Item Discount Modal */}

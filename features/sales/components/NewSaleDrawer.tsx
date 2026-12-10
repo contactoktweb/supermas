@@ -8,6 +8,7 @@ import { salesCalculationService } from '../services/sales-calculation.service'
 import { MAX_SALE_DISCOUNT_PERCENT } from '../schemas/sales.schema'
 import { CreateSaleDTO, CreateSaleItemDTO, PaymentMethod } from '../types'
 import { supabaseClient } from '@/lib/supabase/client'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { SelectField } from '@/components/ui/SelectField'
 import { displayLabel, ID_DOCUMENT_LABELS, PAYMENT_METHOD_LABELS } from '@/lib/labels/display-labels'
 import { WithholdingSelector } from '@/features/withholdings/components/WithholdingSelector'
@@ -118,16 +119,24 @@ export function NewSaleDrawer({
     setLoadingCatalog(true)
 
     Promise.all([
-      supabaseClient
-        .from('customers')
-        .select('id, first_name, last_name, company_name, document_type, document_number, city, phone, email, is_active, credit_limit, current_balance, is_withholding_agent, default_withholding_concept_ids')
-        .eq('is_active', true)
-        .order('first_name', { ascending: true }),
-      supabaseClient
-        .from('products')
-        .select('id, name, sku, barcode, public_sale_price, wholesale_price, unit_of_measure, is_active, tax_rate_percent, is_tax_exempt, iva_treatment')
-        .eq('is_active', true)
-        .order('name', { ascending: true }),
+      fetchAllRows((from, to) =>
+        supabaseClient
+          .from('customers')
+          .select('id, first_name, last_name, company_name, document_type, document_number, city, phone, email, is_active, credit_limit, current_balance, is_withholding_agent, default_withholding_concept_ids')
+          .eq('is_active', true)
+          .order('first_name', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabaseClient
+          .from('products')
+          .select('id, name, sku, barcode, public_sale_price, wholesale_price, unit_of_measure, is_active, tax_rate_percent, is_tax_exempt, iva_treatment')
+          .eq('is_active', true)
+          .order('name', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
     ])
       .then(([custRes, prodRes]) => {
         if (isMounted) {
@@ -193,10 +202,12 @@ export function NewSaleDrawer({
 
     async function loadStock() {
       try {
-        const { data, error } = await supabaseClient
+        const { data, error } = await fetchAllRows((from, to) => supabaseClient
           .from('stock_levels')
           .select('product_id, quantity, reserved_quantity, location_id')
-          .eq('location_id', selectedLocationId)
+          .eq('location_id', selectedLocationId!)
+          .order('id', { ascending: true })
+          .range(from, to))
 
         if (isMounted && !error && data) {
           setAllStockLevels(

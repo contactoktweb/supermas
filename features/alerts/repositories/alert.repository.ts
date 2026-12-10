@@ -8,6 +8,7 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   AlertItem,
   AlertRule,
@@ -616,38 +617,40 @@ export class AlertRepository {
     const client = getDbClient()
     const companyId = await this.resolveCompanyId(preferredCompanyId)
 
-    let query = client
-      .from('stock_levels')
-      .select(
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = client
+        .from('stock_levels')
+        .select(
+          `
+          product_id,
+          location_id,
+          quantity,
+          products:product_id (
+            id,
+            sku,
+            barcode,
+            name,
+            min_stock_threshold,
+            critical_stock_threshold,
+            cost_price,
+            is_active
+          ),
+          locations:location_id (
+            id,
+            name,
+            code,
+            status
+          )
         `
-        product_id,
-        location_id,
-        quantity,
-        products:product_id (
-          id,
-          sku,
-          barcode,
-          name,
-          min_stock_threshold,
-          critical_stock_threshold,
-          cost_price,
-          is_active
-        ),
-        locations:location_id (
-          id,
-          name,
-          code,
-          status
         )
-      `
-      )
-      .eq('company_id', companyId)
+        .eq('company_id', companyId)
 
-    if (locationId && locationId !== 'ALL') {
-      query = query.eq('location_id', locationId)
-    }
+      if (locationId && locationId !== 'ALL') {
+        query = query.eq('location_id', locationId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       throw new Error(`Error calculando sugerencias de reabastecimiento: ${error.message}`)

@@ -8,6 +8,7 @@
 
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   Category,
   CategoryWithRelations,
@@ -112,9 +113,11 @@ export class CategoryRepository {
     })
 
     // Consultamos productos para calcular productsCount por categoría
-    const { data: productRows } = await supabaseClient
+    const { data: productRows } = await fetchAllRows((from, to) => supabaseClient
       .from('products')
       .select('category_id')
+      .order('id', { ascending: true })
+      .range(from, to))
 
     const productCountMap = new Map<string, number>()
     ;(productRows || []).forEach((p: any) => {

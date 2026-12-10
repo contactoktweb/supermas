@@ -10,6 +10,7 @@ import {
 } from '../types'
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { computeStockHealth } from '@/features/products/utils/stock-health'
 
 export class InventoryRepository {
@@ -43,7 +44,7 @@ export class InventoryRepository {
     params: InventoryFilterParams
   ): Promise<{ data: InventoryStockLevel[]; total: number }> {
     // 1. Obtener productos activos
-    const { data: productsData, error: prodErr } = await supabaseClient
+    const { data: productsData, error: prodErr } = await fetchAllRows((from, to) => supabaseClient
       .from('products')
       .select(`
         id,
@@ -58,6 +59,8 @@ export class InventoryRepository {
       `)
       .eq('is_active', true)
       .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to))
 
     if (prodErr || !productsData) {
       console.error('Error al consultar productos en inventario:', prodErr)
@@ -81,15 +84,14 @@ export class InventoryRepository {
     }
 
     // 3. Obtener niveles de stock reales desde public.stock_levels
-    let stockQuery = supabaseClient
-      .from('stock_levels')
-      .select('id, product_id, location_id, quantity, min_stock, max_stock, average_cost, health_status, last_movement_at')
-
-    if (params.locationId && params.locationId !== 'ALL') {
-      stockQuery = stockQuery.eq('location_id', params.locationId)
-    }
-
-    const { data: stockLevelsData, error: stockErr } = await stockQuery
+    const stockLocationId = params.locationId && params.locationId !== 'ALL' ? params.locationId : null
+    const { data: stockLevelsData, error: stockErr } = await fetchAllRows((from, to) => {
+      let stockQuery = supabaseClient
+        .from('stock_levels')
+        .select('id, product_id, location_id, quantity, min_stock, max_stock, average_cost, health_status, last_movement_at')
+      if (stockLocationId) stockQuery = stockQuery.eq('location_id', stockLocationId)
+      return stockQuery.order('id', { ascending: true }).range(from, to)
+    })
     if (stockErr) {
       console.error('Error al consultar stock_levels:', stockErr)
     }
@@ -201,7 +203,7 @@ export class InventoryRepository {
     params: InventoryFilterParams
   ): Promise<{ data: ConsolidatedProductStock[]; total: number }> {
     // 1. Obtener productos activos
-    const { data: productsData } = await supabaseClient
+    const { data: productsData } = await fetchAllRows((from, to) => supabaseClient
       .from('products')
       .select(`
         id,
@@ -216,6 +218,8 @@ export class InventoryRepository {
       `)
       .eq('is_active', true)
       .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to))
 
     if (!productsData || productsData.length === 0) {
       return { data: [], total: 0 }
@@ -230,9 +234,11 @@ export class InventoryRepository {
     const activeLocations = locationsData || []
 
     // 3. Obtener niveles de stock reales
-    const { data: stockLevelsData } = await supabaseClient
+    const { data: stockLevelsData } = await fetchAllRows((from, to) => supabaseClient
       .from('stock_levels')
       .select('*')
+      .order('id', { ascending: true })
+      .range(from, to))
 
     const stockMap = new Map<string, any>()
     if (stockLevelsData) {
@@ -375,11 +381,17 @@ export class InventoryRepository {
    */
   public async getKPIs(): Promise<InventoryKPIs> {
     const [{ data: stockData }, { data: products }] = await Promise.all([
-      supabaseClient.from('stock_levels').select('product_id, quantity, average_cost'),
-      supabaseClient
-        .from('products')
-        .select('id, min_stock_threshold, critical_stock_threshold')
-        .eq('is_active', true),
+      fetchAllRows((from, to) =>
+        supabaseClient.from('stock_levels').select('product_id, quantity, average_cost').order('id', { ascending: true }).range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabaseClient
+          .from('products')
+          .select('id, min_stock_threshold, critical_stock_threshold')
+          .eq('is_active', true)
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
     ])
 
     let totalValueAtCost = 0

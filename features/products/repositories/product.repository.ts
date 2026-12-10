@@ -8,6 +8,7 @@
 
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   Product,
   ProductFilterParams,
@@ -868,9 +869,11 @@ export class ProductRepository {
    * Obtiene estadísticas agregadas de catálogo desde public.products bajo RLS
    */
   async getGlobalStats(): Promise<GlobalProductsStats> {
-    const { data: rows, error } = await supabaseClient
+    const { data: rows, error } = await fetchAllRows((from, to) => supabaseClient
       .from('products')
       .select('id, is_active, is_published_supermas, is_published_distributor, cost_price, min_stock_threshold, critical_stock_threshold, stock_levels(quantity)')
+      .order('id', { ascending: true })
+      .range(from, to))
 
     if (error) {
       console.error('Error obteniendo estadísticas de productos:', error)

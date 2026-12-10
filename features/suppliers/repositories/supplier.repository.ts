@@ -1,5 +1,6 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   Supplier,
   SupplierFilterParams,
@@ -611,7 +612,7 @@ export class SupplierRepository {
    * Obtiene la relación de productos suministrados por el proveedor desde PostgreSQL
    */
   async getSupplierProducts(supplierId: string): Promise<SupplierProductSummary[]> {
-    const { data, error } = await supabaseClient
+    const { data, error } = await fetchAllRows((from, to) => supabaseClient
       .from('purchase_items')
       .select(
         `
@@ -638,6 +639,8 @@ export class SupplierRepository {
       `
       )
       .eq('purchases.supplier_id', supplierId)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     if (error || !data) return []
 

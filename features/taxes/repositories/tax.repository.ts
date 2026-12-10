@@ -11,6 +11,7 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { getSessionUserId } from '@/lib/supabase/session-context'
 import {
   TaxConfig,
@@ -119,12 +120,15 @@ export class TaxRepository {
       return { data: [], total: 0 }
     }
 
-    // 2. Consultar productos para mapear conteo por tarifa
-    let prodQuery = client.from('products').select('id, tax_rate_percent, is_tax_exempt')
-    if (companyId) {
-      prodQuery = prodQuery.eq('company_id', companyId)
-    }
-    const { data: prods } = await prodQuery
+    const { data: prods } = await fetchAllRows((from, to) => {
+      // 2. Consultar productos para mapear conteo por tarifa
+      let prodQuery = client.from('products').select('id, tax_rate_percent, is_tax_exempt')
+      if (companyId) {
+        prodQuery = prodQuery.eq('company_id', companyId)
+      }
+
+      return prodQuery.order('id', { ascending: true }).range(from, to)
+    })
 
     const rateCountMap = new Map<number, number>()
     let exemptCount = 0
@@ -575,9 +579,12 @@ export class TaxRepository {
     const { count: activeConfigsCount } = await taxQuery
 
     // 2. Productos gravados y exentos
-    let prodQuery = client.from('products').select('id, tax_rate_percent, is_tax_exempt')
-    if (companyId) prodQuery = prodQuery.eq('company_id', companyId)
-    const { data: prods } = await prodQuery
+    const { data: prods } = await fetchAllRows((from, to) => {
+      let prodQuery = client.from('products').select('id, tax_rate_percent, is_tax_exempt')
+      if (companyId) prodQuery = prodQuery.eq('company_id', companyId)
+
+      return prodQuery.order('id', { ascending: true }).range(from, to)
+    })
 
     let taxedProductsCount = 0
     let exemptProductsCount = 0
@@ -592,9 +599,12 @@ export class TaxRepository {
     }
 
     // 3. Ventas con impuestos
-    let salesQuery = client.from('sales').select('tax_amount')
-    if (companyId) salesQuery = salesQuery.eq('company_id', companyId)
-    const { data: sales } = await salesQuery
+    const { data: sales } = await fetchAllRows((from, to) => {
+      let salesQuery = client.from('sales').select('tax_amount')
+      if (companyId) salesQuery = salesQuery.eq('company_id', companyId)
+
+      return salesQuery.order('id', { ascending: true }).range(from, to)
+    })
 
     let salesWithTaxesCount = 0
     let generatedTaxPeriod = 0
@@ -659,21 +669,23 @@ export class TaxRepository {
     const configRate = Number(taxRate?.percentage) || 0
     const isExempt = taxRate?.type === 'EXCLUIDO' || taxRate?.code === 'EXENTO'
 
-    let prodQuery = client.from('products').select(`
-      id, sku, barcode, name, public_sale_price, wholesale_price,
-      unit_of_measure, is_active, tax_rate_percent, is_tax_exempt,
-      categories(name), brands(name)
-    `)
+    const { data: prods, error } = await fetchAllRows((from, to) => {
+      let prodQuery = client.from('products').select(`
+        id, sku, barcode, name, public_sale_price, wholesale_price,
+        unit_of_measure, is_active, tax_rate_percent, is_tax_exempt,
+        categories(name), brands(name)
+      `)
 
-    if (companyId) prodQuery = prodQuery.eq('company_id', companyId)
+      if (companyId) prodQuery = prodQuery.eq('company_id', companyId)
 
-    if (isExempt) {
-      prodQuery = prodQuery.or('is_tax_exempt.eq.true,tax_rate_percent.eq.0')
-    } else {
-      prodQuery = prodQuery.eq('tax_rate_percent', configRate)
-    }
+      if (isExempt) {
+        prodQuery = prodQuery.or('is_tax_exempt.eq.true,tax_rate_percent.eq.0')
+      } else {
+        prodQuery = prodQuery.eq('tax_rate_percent', configRate)
+      }
 
-    const { data: prods, error } = await prodQuery
+      return prodQuery.order('id', { ascending: true }).range(from, to)
+    })
     if (error || !prods) return { data: [], total: 0 }
 
     let list = prods.map((p: any) => ({

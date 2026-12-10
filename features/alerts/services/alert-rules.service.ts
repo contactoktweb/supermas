@@ -8,6 +8,7 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { alertRepository } from '../repositories/alert.repository'
 import { AlertDefinitions, AlertCandidate } from '../rules/alert-definitions'
 import { RuleEvaluationResult, AlertItem } from '../types'
@@ -53,16 +54,20 @@ export class AlertRulesService {
 
     // 1. Cargar datos reales de PostgreSQL para evaluación
     // A. Inventario (stock_levels + products)
-    const { data: dbProducts } = await client
+    const { data: dbProducts } = await fetchAllRows((from, to) => client
       .from('products')
       .select('id, sku, barcode, name, min_stock_threshold, critical_stock_threshold')
       .eq('company_id', companyId)
       .eq('is_active', true)
+      .order('id', { ascending: true })
+      .range(from, to))
 
-    const { data: dbStockLevels } = await client
+    const { data: dbStockLevels } = await fetchAllRows((from, to) => client
       .from('stock_levels')
       .select('product_id, location_id, quantity, locations:location_id(id, name)')
       .eq('company_id', companyId)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     const stockMapped = (dbStockLevels || []).map((s: any) => ({
       productId: s.product_id,
@@ -81,7 +86,7 @@ export class AlertRulesService {
     }))
 
     // B. Compras pendientes
-    const { data: dbPurchases } = await client
+    const { data: dbPurchases } = await fetchAllRows((from, to) => client
       .from('purchases')
       .select(
         'id, purchase_number, supplier_invoice_number, due_date, pending_balance, status, destination_location_id, suppliers:supplier_id(name), locations:destination_location_id(name)'
@@ -89,6 +94,8 @@ export class AlertRulesService {
       .eq('company_id', companyId)
       .neq('status', 'PAID')
       .gt('pending_balance', 0)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     const purchasesMapped = (dbPurchases || []).map((p: any) => ({
       id: p.id,

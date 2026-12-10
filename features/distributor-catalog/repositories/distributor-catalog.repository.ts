@@ -13,6 +13,7 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   DistributorCatalogProduct,
   DistributorCatalogFilters,
@@ -138,41 +139,43 @@ export class DistributorCatalogRepository {
     const client = getDbClient()
     const companyId = await this.resolveCompanyId(preferredCompanyId)
 
-    let query = client
-      .from('products')
-      .select(`
-        id, sku, barcode, name, slug, short_description, full_description,
-        unit_of_measure, public_sale_price, wholesale_price, tax_rate_percent,
-        is_tax_exempt, primary_image_url, secondary_images, is_published_distributor,
-        is_published_supermas, min_stock_threshold, is_active, created_at, updated_at, company_id,
-        categories(id, name, slug),
-        brands(id, name, slug),
-        stock_levels(location_id, quantity, locations(id, name, code, status, is_ecommerce_source))
-      `, { count: 'exact' })
-      .eq('company_id', companyId)
-      .eq('is_active', true)
+    const { data: rows, error } = await fetchAllRows((from, to) => {
+      let query = client
+        .from('products')
+        .select(`
+          id, sku, barcode, name, slug, short_description, full_description,
+          unit_of_measure, public_sale_price, wholesale_price, tax_rate_percent,
+          is_tax_exempt, primary_image_url, secondary_images, is_published_distributor,
+          is_published_supermas, min_stock_threshold, is_active, created_at, updated_at, company_id,
+          categories(id, name, slug),
+          brands(id, name, slug),
+          stock_levels(location_id, quantity, locations(id, name, code, status, is_ecommerce_source))
+        `)
+        .eq('company_id', companyId)
+        .eq('is_active', true)
 
-    // Filtro por Estado en Catálogo Distribuidora
-    if (filters.distributorStatus === 'PUBLISHED') {
-      query = query.eq('is_published_distributor', true)
-    } else if (filters.distributorStatus === 'HIDDEN') {
-      query = query.eq('is_published_distributor', false)
-    }
+      // Filtro por Estado en Catálogo Distribuidora
+      if (filters.distributorStatus === 'PUBLISHED') {
+        query = query.eq('is_published_distributor', true)
+      } else if (filters.distributorStatus === 'HIDDEN') {
+        query = query.eq('is_published_distributor', false)
+      }
 
-    // Filtro por Estado en Catálogo Super Más
-    if (filters.superMasStatus === 'PUBLISHED') {
-      query = query.eq('is_published_supermas', true)
-    } else if (filters.superMasStatus === 'HIDDEN') {
-      query = query.eq('is_published_supermas', false)
-    }
+      // Filtro por Estado en Catálogo Super Más
+      if (filters.superMasStatus === 'PUBLISHED') {
+        query = query.eq('is_published_supermas', true)
+      } else if (filters.superMasStatus === 'HIDDEN') {
+        query = query.eq('is_published_supermas', false)
+      }
 
-    // Búsqueda por término (nombre, SKU, código de barras)
-    if (filters.search && filters.search.trim()) {
-      const q = filters.search.trim().replace(/[%_]/g, '')
-      query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
-    }
+      // Búsqueda por término (nombre, SKU, código de barras)
+      if (filters.search && filters.search.trim()) {
+        const q = filters.search.trim().replace(/[%_]/g, '')
+        query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
+      }
 
-    const { data: rows, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error consultando catálogo distribuidora en Supabase:', error)
@@ -302,7 +305,7 @@ export class DistributorCatalogRepository {
     const client = getDbClient()
     const companyId = await this.resolveCompanyId(preferredCompanyId)
 
-    const { data: prods } = await client
+    const { data: prods } = await fetchAllRows((from, to) => client
       .from('products')
       .select(`
         id, is_published_distributor, is_published_supermas, min_stock_threshold,
@@ -310,6 +313,8 @@ export class DistributorCatalogRepository {
       `)
       .eq('company_id', companyId)
       .eq('is_active', true)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     let publishedCount = 0
     let hiddenCount = 0

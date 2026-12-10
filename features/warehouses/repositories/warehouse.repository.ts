@@ -8,6 +8,7 @@
 
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   LocationWithMetrics,
   WarehouseFilters,
@@ -139,10 +140,12 @@ export class WarehouseRepository {
       }
 
       // 2. Existencias y costos reales desde public.stock_levels
-      const { data: stockLevels } = await supabaseClient
+      const { data: stockLevels } = await fetchAllRows((from, to) => supabaseClient
         .from('stock_levels')
         .select('location_id, quantity, average_cost, min_stock, last_movement_at')
         .in('location_id', locIds)
+        .order('id', { ascending: true })
+        .range(from, to))
 
       if (stockLevels) {
         stockLevels.forEach((sl: any) => {
@@ -222,10 +225,12 @@ export class WarehouseRepository {
       .eq('location_id', id)
 
     // Stock y valoración real
-    const { data: stockLevels } = await supabaseClient
+    const { data: stockLevels } = await fetchAllRows((from, to) => supabaseClient
       .from('stock_levels')
       .select('quantity, average_cost, min_stock, last_movement_at')
       .eq('location_id', id)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     let productsCount = 0
     let availableUnits = 0
@@ -492,7 +497,7 @@ export class WarehouseRepository {
     filters?: { query?: string; status?: string; category?: string }
   ): Promise<WarehouseInventoryItem[]> {
     // 1. Obtener todos los productos activos de la empresa bajo RLS
-    const { data: productsData, error: prodError } = await supabaseClient
+    const { data: productsData, error: prodError } = await fetchAllRows((from, to) => supabaseClient
       .from('products')
       .select(`
         id,
@@ -511,6 +516,8 @@ export class WarehouseRepository {
       `)
       .eq('is_active', true)
       .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to))
 
     if (prodError || !productsData) {
       console.error('Error al consultar productos activos para inventario de bodega:', prodError)
@@ -518,10 +525,12 @@ export class WarehouseRepository {
     }
 
     // 2. Obtener los niveles de stock reales para esta bodega
-    const { data: stockLevelsData, error: stockError } = await supabaseClient
+    const { data: stockLevelsData, error: stockError } = await fetchAllRows((from, to) => supabaseClient
       .from('stock_levels')
       .select('id, product_id, location_id, quantity, min_stock, max_stock, average_cost, updated_at')
       .eq('location_id', locationId)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     if (stockError) {
       console.error('Error al consultar stock_levels para bodega:', stockError)
@@ -756,7 +765,7 @@ export class WarehouseRepository {
     weeklyData: { day: string; sales: number; profit: number; ops: number }[]
   }> {
     // 1. Distribución real por categoría a partir de stock_levels reales de la bodega
-    const { data: stockRows } = await supabaseClient
+    const { data: stockRows } = await fetchAllRows((from, to) => supabaseClient
       .from('stock_levels')
       .select(`
         quantity,
@@ -766,6 +775,8 @@ export class WarehouseRepository {
         )
       `)
       .eq('location_id', locationId)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     const categoryTotals: Record<string, number> = {}
     let totalStockVal = 0

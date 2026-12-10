@@ -1,5 +1,6 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   POSProduct,
   POSCustomer,
@@ -104,39 +105,43 @@ export class POSRepository {
     category?: string
   ): Promise<POSProduct[]> {
     // 1. Obtener productos activos desde public.products
-    let prodQuery = supabaseClient
-      .from('products')
-      .select(`
-        id,
-        sku,
-        barcode,
-        name,
-        unit_of_measure,
-        public_sale_price,
-        wholesale_price,
-        primary_image_url,
-        is_active,
-        tax_rate_percent,
-        is_tax_exempt,
-        categories ( name )
-      `)
-      .eq('is_active', true)
+    const { data: rawProducts, error: prodErr } = await fetchAllRows((from, to) => {
+      let prodQuery = supabaseClient
+        .from('products')
+        .select(`
+          id,
+          sku,
+          barcode,
+          name,
+          unit_of_measure,
+          public_sale_price,
+          wholesale_price,
+          primary_image_url,
+          is_active,
+          tax_rate_percent,
+          is_tax_exempt,
+          categories ( name )
+        `)
+        .eq('is_active', true)
 
-    if (category && category !== 'ALL') {
-      prodQuery = prodQuery.ilike('categories.name', category)
-    }
+      if (category && category !== 'ALL') {
+        prodQuery = prodQuery.ilike('categories.name', category)
+      }
 
-    const { data: rawProducts, error: prodErr } = await prodQuery
+      return prodQuery.order('id', { ascending: true }).range(from, to)
+    })
     if (prodErr || !rawProducts) {
       console.error('Error al consultar productos para POS:', prodErr)
       return []
     }
 
     // 2. Obtener niveles de stock reales para esta bodega
-    const { data: rawStock, error: stockErr } = await supabaseClient
+    const { data: rawStock, error: stockErr } = await fetchAllRows((from, to) => supabaseClient
       .from('stock_levels')
       .select('product_id, quantity, reserved_quantity')
       .eq('location_id', locationId)
+      .order('id', { ascending: true })
+      .range(from, to))
 
     if (stockErr) {
       console.error('Error al consultar stock_levels para POS:', stockErr)

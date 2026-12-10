@@ -8,6 +8,7 @@
 import { accountingRepository } from '../repositories/accounting.repository'
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   AccountingDashboard,
   BalanceSheetReport,
@@ -795,29 +796,32 @@ export class AccountingReportService {
    */
   async getCostAnalysis(filters?: { locationId?: string; category?: string }): Promise<CostAnalysisItem[]> {
     const companyId = await resolveUserCompanyId(supabaseClient)
-    let prodQuery = supabaseClient
-      .from('products')
-      .select(`
-        id,
-        sku,
-        barcode,
-        name,
-        category,
-        unit_type,
-        cost_price,
-        sale_price,
-        wholesale_price,
-        stock_levels (quantity, location_id, cost:average_cost)
-      `)
-      .eq('company_id', companyId)
-      .eq('is_active', true)
+    const buildProductsPage = (from: number, to: number) => {
+      let prodQuery = supabaseClient
+        .from('products')
+        .select(`
+          id,
+          sku,
+          barcode,
+          name,
+          category,
+          unit_type,
+          cost_price,
+          sale_price,
+          wholesale_price,
+          stock_levels (quantity, location_id, cost:average_cost)
+        `)
+        .eq('company_id', companyId)
+        .eq('is_active', true)
 
-    if (filters?.category && filters.category !== 'ALL') {
-      prodQuery = prodQuery.eq('category', filters.category)
+      if (filters?.category && filters.category !== 'ALL') {
+        prodQuery = prodQuery.eq('category', filters.category)
+      }
+      return prodQuery.order('id', { ascending: true }).range(from, to)
     }
 
     const [{ data: products }, { data: locations }] = await Promise.all([
-      prodQuery,
+      fetchAllRows(buildProductsPage),
       supabaseClient.from('locations').select('id, name').eq('company_id', companyId),
     ])
 
@@ -877,20 +881,32 @@ export class AccountingReportService {
           .eq('company_id', companyId)
           .neq('status', 'INACTIVE'),
         accountingRepository.getAllMovements(),
-        supabaseClient
+        fetchAllRows((from, to) =>
+          supabaseClient
           .from('sales')
           .select('location_id, total_amount, paid_amount, status')
           .eq('company_id', companyId)
-          .neq('status', 'CANCELLED'),
-        supabaseClient
+          .neq('status', 'CANCELLED')
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+        fetchAllRows((from, to) =>
+          supabaseClient
           .from('purchases')
           .select('location_id, total_amount, paid_amount, inventory_status')
           .eq('company_id', companyId)
-          .neq('inventory_status', 'CANCELLED'),
-        supabaseClient
+          .neq('inventory_status', 'CANCELLED')
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+        fetchAllRows((from, to) =>
+          supabaseClient
           .from('stock_levels')
           .select('location_id, quantity, cost:average_cost')
-          .eq('company_id', companyId),
+          .eq('company_id', companyId)
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
       ])
 
     return ((locations as any[]) || []).map((loc: any) => {

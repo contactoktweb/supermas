@@ -10,6 +10,7 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { ReportFilterCriteria } from '../types'
 
 function getDbClient() {
@@ -38,73 +39,75 @@ export class ReportRepository {
   async getSales(criteria?: ReportFilterCriteria) {
     const companyId = await this.getCompanyId(criteria?.companyId)
 
-    let query = getDbClient()
-      .from('sales')
-      .select(`
-        id,
-        company_id,
-        location_id,
-        customer_id,
-        seller_user_id,
-        cash_session_id,
-        sale_number,
-        subtotal_amount,
-        discount_amount,
-        tax_amount,
-        total_amount,
-        total_cost_amount,
-        payment_method,
-        payment_status,
-        status,
-        notes,
-        created_at,
-        customer:customers(first_name, last_name, company_name, document_number),
-        location:locations(name),
-        seller:users(full_name, email),
-        items:sale_items(
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('sales')
+        .select(`
           id,
-          product_id,
-          quantity,
-          unit_price,
-          unit_cost,
-          discount_percent,
+          company_id,
+          location_id,
+          customer_id,
+          seller_user_id,
+          cash_session_id,
+          sale_number,
+          subtotal_amount,
+          discount_amount,
           tax_amount,
-          subtotal,
-          total,
-          product:products(name, sku, category:categories(name))
-        )
-      `)
-      .order('created_at', { ascending: false })
+          total_amount,
+          total_cost_amount,
+          payment_method,
+          payment_status,
+          status,
+          notes,
+          created_at,
+          customer:customers(first_name, last_name, company_name, document_number),
+          location:locations(name),
+          seller:users(full_name, email),
+          items:sale_items(
+            id,
+            product_id,
+            quantity,
+            unit_price,
+            unit_cost,
+            discount_percent,
+            tax_amount,
+            subtotal,
+            total,
+            product:products(name, sku, category:categories(name))
+          )
+        `)
+        .order('created_at', { ascending: false })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    if (criteria?.locationId && criteria.locationId !== 'ALL') {
-      query = query.eq('location_id', criteria.locationId)
-    }
+      if (criteria?.locationId && criteria.locationId !== 'ALL') {
+        query = query.eq('location_id', criteria.locationId)
+      }
 
-    if (criteria?.customerId && criteria.customerId !== 'ALL') {
-      query = query.eq('customer_id', criteria.customerId)
-    }
+      if (criteria?.customerId && criteria.customerId !== 'ALL') {
+        query = query.eq('customer_id', criteria.customerId)
+      }
 
-    if (criteria?.userId && criteria.userId !== 'ALL') {
-      query = query.eq('seller_user_id', criteria.userId)
-    }
+      if (criteria?.userId && criteria.userId !== 'ALL') {
+        query = query.eq('seller_user_id', criteria.userId)
+      }
 
-    if (criteria?.paymentMethod && criteria.paymentMethod !== 'ALL') {
-      query = query.eq('payment_method', criteria.paymentMethod)
-    }
+      if (criteria?.paymentMethod && criteria.paymentMethod !== 'ALL') {
+        query = query.eq('payment_method', criteria.paymentMethod)
+      }
 
-    if (criteria?.startDate) {
-      query = query.gte('created_at', criteria.startDate)
-    }
+      if (criteria?.startDate) {
+        query = query.gte('created_at', criteria.startDate)
+      }
 
-    if (criteria?.endDate) {
-      query = query.lte('created_at', criteria.endDate)
-    }
+      if (criteria?.endDate) {
+        query = query.lte('created_at', criteria.endDate)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar ventas para reportes:', error)
@@ -192,62 +195,64 @@ export class ReportRepository {
   async getPurchases(criteria?: ReportFilterCriteria) {
     const companyId = await this.getCompanyId(criteria?.companyId)
 
-    let query = getDbClient()
-      .from('purchases')
-      .select(`
-        id,
-        company_id,
-        location_id,
-        supplier_id,
-        purchase_number,
-        supplier_invoice_number,
-        issue_date,
-        due_date,
-        subtotal_amount,
-        discount_amount,
-        tax_amount,
-        total_amount,
-        payment_terms,
-        payment_status,
-        inventory_status,
-        notes,
-        created_at,
-        supplier:suppliers(name, legal_name, tax_id),
-        location:locations(name),
-        items:purchase_items(
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('purchases')
+        .select(`
           id,
-          product_id,
-          quantity,
-          unit_cost,
-          subtotal,
+          company_id,
+          location_id,
+          supplier_id,
+          purchase_number,
+          supplier_invoice_number,
+          issue_date,
+          due_date,
+          subtotal_amount,
+          discount_amount,
           tax_amount,
-          total,
-          product:products(name, sku, category:categories(name))
-        )
-      `)
-      .order('created_at', { ascending: false })
+          total_amount,
+          payment_terms,
+          payment_status,
+          inventory_status,
+          notes,
+          created_at,
+          supplier:suppliers(name, legal_name, tax_id),
+          location:locations(name),
+          items:purchase_items(
+            id,
+            product_id,
+            quantity,
+            unit_cost,
+            subtotal,
+            tax_amount,
+            total,
+            product:products(name, sku, category:categories(name))
+          )
+        `)
+        .order('created_at', { ascending: false })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    if (criteria?.locationId && criteria.locationId !== 'ALL') {
-      query = query.eq('location_id', criteria.locationId)
-    }
+      if (criteria?.locationId && criteria.locationId !== 'ALL') {
+        query = query.eq('location_id', criteria.locationId)
+      }
 
-    if (criteria?.supplierId && criteria.supplierId !== 'ALL') {
-      query = query.eq('supplier_id', criteria.supplierId)
-    }
+      if (criteria?.supplierId && criteria.supplierId !== 'ALL') {
+        query = query.eq('supplier_id', criteria.supplierId)
+      }
 
-    if (criteria?.startDate) {
-      query = query.gte('issue_date', criteria.startDate.slice(0, 10))
-    }
+      if (criteria?.startDate) {
+        query = query.gte('issue_date', criteria.startDate.slice(0, 10))
+      }
 
-    if (criteria?.endDate) {
-      query = query.lte('issue_date', criteria.endDate.slice(0, 10))
-    }
+      if (criteria?.endDate) {
+        query = query.lte('issue_date', criteria.endDate.slice(0, 10))
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar compras para reportes:', error)
@@ -327,37 +332,39 @@ export class ReportRepository {
   async getProducts(companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('products')
-      .select(`
-        id,
-        company_id,
-        sku,
-        barcode,
-        name,
-        slug,
-        category_id,
-        brand_id,
-        unit_of_measure,
-        cost_price,
-        public_sale_price,
-        wholesale_price,
-        min_stock_threshold,
-        critical_stock_threshold,
-        is_active,
-        is_published_supermas,
-        is_published_distributor,
-        created_at,
-        category:categories(name),
-        brand:brands(name)
-      `)
-      .order('name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('products')
+        .select(`
+          id,
+          company_id,
+          sku,
+          barcode,
+          name,
+          slug,
+          category_id,
+          brand_id,
+          unit_of_measure,
+          cost_price,
+          public_sale_price,
+          wholesale_price,
+          min_stock_threshold,
+          critical_stock_threshold,
+          is_active,
+          is_published_supermas,
+          is_published_distributor,
+          created_at,
+          category:categories(name),
+          brand:brands(name)
+        `)
+        .order('name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar productos para reportes:', error)
@@ -397,32 +404,34 @@ export class ReportRepository {
   async getStockLevels(locationId?: string, companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('stock_levels')
-      .select(`
-        id,
-        company_id,
-        product_id,
-        location_id,
-        quantity,
-        reserved_quantity,
-        available_quantity,
-        average_cost,
-        total_value_at_cost,
-        min_stock,
-        max_stock,
-        location:locations(name)
-      `)
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('stock_levels')
+        .select(`
+          id,
+          company_id,
+          product_id,
+          location_id,
+          quantity,
+          reserved_quantity,
+          available_quantity,
+          average_cost,
+          total_value_at_cost,
+          min_stock,
+          max_stock,
+          location:locations(name)
+        `)
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    if (locationId && locationId !== 'ALL') {
-      query = query.eq('location_id', locationId)
-    }
+      if (locationId && locationId !== 'ALL') {
+        query = query.eq('location_id', locationId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar stock levels para reportes:', error)
@@ -458,55 +467,57 @@ export class ReportRepository {
   async getInventoryMovements(criteria?: ReportFilterCriteria) {
     const companyId = await this.getCompanyId(criteria?.companyId)
 
-    let query = getDbClient()
-      .from('inventory_movements')
-      .select(`
-        id,
-        company_id,
-        consecutive,
-        product_id,
-        location_id,
-        movement_type,
-        quantity_in,
-        quantity_out,
-        previous_stock,
-        new_stock,
-        unit_cost,
-        total_cost,
-        document_type,
-        document_reference,
-        reason,
-        created_at,
-        product:products(name, sku),
-        location:locations(name)
-      `)
-      .order('created_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('inventory_movements')
+        .select(`
+          id,
+          company_id,
+          consecutive,
+          product_id,
+          location_id,
+          movement_type,
+          quantity_in,
+          quantity_out,
+          previous_stock,
+          new_stock,
+          unit_cost,
+          total_cost,
+          document_type,
+          document_reference,
+          reason,
+          created_at,
+          product:products(name, sku),
+          location:locations(name)
+        `)
+        .order('created_at', { ascending: false })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    if (criteria?.locationId && criteria.locationId !== 'ALL') {
-      query = query.eq('location_id', criteria.locationId)
-    }
+      if (criteria?.locationId && criteria.locationId !== 'ALL') {
+        query = query.eq('location_id', criteria.locationId)
+      }
 
-    if (criteria?.productId && criteria.productId !== 'ALL') {
-      query = query.eq('product_id', criteria.productId)
-    }
+      if (criteria?.productId && criteria.productId !== 'ALL') {
+        query = query.eq('product_id', criteria.productId)
+      }
 
-    if (criteria?.movementType && criteria.movementType !== 'ALL') {
-      query = query.eq('movement_type', criteria.movementType)
-    }
+      if (criteria?.movementType && criteria.movementType !== 'ALL') {
+        query = query.eq('movement_type', criteria.movementType)
+      }
 
-    if (criteria?.startDate) {
-      query = query.gte('created_at', criteria.startDate)
-    }
+      if (criteria?.startDate) {
+        query = query.gte('created_at', criteria.startDate)
+      }
 
-    if (criteria?.endDate) {
-      query = query.lte('created_at', criteria.endDate)
-    }
+      if (criteria?.endDate) {
+        query = query.lte('created_at', criteria.endDate)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar movimientos de inventario para reportes:', error)
@@ -552,33 +563,35 @@ export class ReportRepository {
   async getCustomers(companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('customers')
-      .select(`
-        id,
-        company_id,
-        first_name,
-        last_name,
-        company_name,
-        document_number,
-        document_type,
-        customer_type,
-        email,
-        phone,
-        city,
-        address,
-        credit_limit,
-        current_balance,
-        is_active,
-        created_at
-      `)
-      .order('company_name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('customers')
+        .select(`
+          id,
+          company_id,
+          first_name,
+          last_name,
+          company_name,
+          document_number,
+          document_type,
+          customer_type,
+          email,
+          phone,
+          city,
+          address,
+          credit_limit,
+          current_balance,
+          is_active,
+          created_at
+        `)
+        .order('company_name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar clientes para reportes:', error)
@@ -615,30 +628,32 @@ export class ReportRepository {
   async getSuppliers(companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('suppliers')
-      .select(`
-        id,
-        company_id,
-        name,
-        legal_name,
-        tax_id,
-        email,
-        phone,
-        city,
-        address,
-        payment_terms_days,
-        credit_limit,
-        is_active,
-        created_at
-      `)
-      .order('name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('suppliers')
+        .select(`
+          id,
+          company_id,
+          name,
+          legal_name,
+          tax_id,
+          email,
+          phone,
+          city,
+          address,
+          payment_terms_days,
+          credit_limit,
+          is_active,
+          created_at
+        `)
+        .order('name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar proveedores para reportes:', error)
@@ -669,50 +684,52 @@ export class ReportRepository {
   async getInvoices(criteria?: ReportFilterCriteria) {
     const companyId = await this.getCompanyId(criteria?.companyId)
 
-    let query = getDbClient()
-      .from('electronic_invoices')
-      .select(`
-        id,
-        company_id,
-        location_id,
-        customer_id,
-        sale_id,
-        prefix,
-        number,
-        full_number,
-        document_type,
-        cufe,
-        subtotal_amount,
-        tax_amount,
-        total_amount,
-        dian_status,
-        created_at,
-        location:locations(name),
-        customer:customers(first_name, last_name, company_name, document_number)
-      `)
-      .order('created_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('electronic_invoices')
+        .select(`
+          id,
+          company_id,
+          location_id,
+          customer_id,
+          sale_id,
+          prefix,
+          number,
+          full_number,
+          document_type,
+          cufe,
+          subtotal_amount,
+          tax_amount,
+          total_amount,
+          dian_status,
+          created_at,
+          location:locations(name),
+          customer:customers(first_name, last_name, company_name, document_number)
+        `)
+        .order('created_at', { ascending: false })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    if (criteria?.locationId && criteria.locationId !== 'ALL') {
-      query = query.eq('location_id', criteria.locationId)
-    }
+      if (criteria?.locationId && criteria.locationId !== 'ALL') {
+        query = query.eq('location_id', criteria.locationId)
+      }
 
-    if (criteria?.customerId && criteria.customerId !== 'ALL') {
-      query = query.eq('customer_id', criteria.customerId)
-    }
+      if (criteria?.customerId && criteria.customerId !== 'ALL') {
+        query = query.eq('customer_id', criteria.customerId)
+      }
 
-    if (criteria?.startDate) {
-      query = query.gte('created_at', criteria.startDate)
-    }
+      if (criteria?.startDate) {
+        query = query.gte('created_at', criteria.startDate)
+      }
 
-    if (criteria?.endDate) {
-      query = query.lte('created_at', criteria.endDate)
-    }
+      if (criteria?.endDate) {
+        query = query.lte('created_at', criteria.endDate)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar facturas para reportes:', error)
@@ -754,39 +771,41 @@ export class ReportRepository {
    * Obtiene pedidos web
    */
   async getWebOrders(criteria?: ReportFilterCriteria) {
-    let query = getDbClient()
-      .from('web_orders')
-      .select(`
-        id,
-        order_number,
-        channel,
-        customer_id,
-        customer_name,
-        customer_phone,
-        customer_email,
-        shipping_address,
-        shipping_city,
-        dispatch_location_id,
-        subtotal,
-        shipping_fee,
-        total,
-        payment_status,
-        fulfillment_status,
-        sale_id,
-        notes,
-        created_at
-      `)
-      .order('created_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('web_orders')
+        .select(`
+          id,
+          order_number,
+          channel,
+          customer_id,
+          customer_name,
+          customer_phone,
+          customer_email,
+          shipping_address,
+          shipping_city,
+          dispatch_location_id,
+          subtotal,
+          shipping_fee,
+          total,
+          payment_status,
+          fulfillment_status,
+          sale_id,
+          notes,
+          created_at
+        `)
+        .order('created_at', { ascending: false })
 
-    if (criteria?.startDate) {
-      query = query.gte('created_at', criteria.startDate)
-    }
+      if (criteria?.startDate) {
+        query = query.gte('created_at', criteria.startDate)
+      }
 
-    if (criteria?.endDate) {
-      query = query.lte('created_at', criteria.endDate)
-    }
+      if (criteria?.endDate) {
+        query = query.lte('created_at', criteria.endDate)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar pedidos web para reportes:', error)
@@ -823,20 +842,22 @@ export class ReportRepository {
   async getCashRegisters(locationId?: string, companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('cash_registers')
-      .select('id, company_id, location_id, code, name, current_status, created_at')
-      .order('name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('cash_registers')
+        .select('id, company_id, location_id, code, name, current_status, created_at')
+        .order('name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    if (locationId && locationId !== 'ALL') {
-      query = query.eq('location_id', locationId)
-    }
+      if (locationId && locationId !== 'ALL') {
+        query = query.eq('location_id', locationId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar cajas para reportes:', error)
@@ -857,25 +878,27 @@ export class ReportRepository {
   async getCashMovements(registerId?: string, locationId?: string, companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('cash_movements')
-      .select(`
-        id,
-        company_id,
-        session_id,
-        type,
-        amount,
-        reason,
-        created_at,
-        session:cash_sessions(cash_register_id, location_id)
-      `)
-      .order('created_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('cash_movements')
+        .select(`
+          id,
+          company_id,
+          session_id,
+          type,
+          amount,
+          reason,
+          created_at,
+          session:cash_sessions(cash_register_id, location_id)
+        `)
+        .order('created_at', { ascending: false })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar movimientos de caja para reportes:', error)
@@ -911,16 +934,18 @@ export class ReportRepository {
   async getLocations(companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('locations')
-      .select('id, company_id, code, name, type, city, address, status, created_at')
-      .order('name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('locations')
+        .select('id, company_id, code, name, type, city, address, status, created_at')
+        .order('name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar bodegas para reportes:', error)
@@ -946,16 +971,18 @@ export class ReportRepository {
   async getUsers(companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('users')
-      .select('id, company_id, full_name, email, role:roles(code), is_active, created_at')
-      .order('full_name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('users')
+        .select('id, company_id, full_name, email, role:roles(code), is_active, created_at')
+        .order('full_name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar usuarios para reportes:', error)
@@ -980,16 +1007,18 @@ export class ReportRepository {
   async getCategories(companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('categories')
-      .select('id, company_id, name, code, is_active')
-      .order('name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('categories')
+        .select('id, company_id, name, code, is_active')
+        .order('name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar categorías para reportes:', error)
@@ -1008,16 +1037,18 @@ export class ReportRepository {
   async getBrands(companyIdOverride?: string) {
     const companyId = await this.getCompanyId(companyIdOverride)
 
-    let query = getDbClient()
-      .from('brands')
-      .select('id, company_id, name, slug, is_active')
-      .order('name', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) => {
+      let query = getDbClient()
+        .from('brands')
+        .select('id, company_id, name, slug, is_active')
+        .order('name', { ascending: true })
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+      if (companyId) {
+        query = query.eq('company_id', companyId)
+      }
 
-    const { data, error } = await query
+      return query.order('id', { ascending: true }).range(from, to)
+    })
 
     if (error) {
       console.error('Error al consultar marcas para reportes:', error)

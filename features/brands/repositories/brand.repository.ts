@@ -8,6 +8,7 @@
 
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   Brand,
   BrandWithRelations,
@@ -81,9 +82,11 @@ export class BrandRepository {
     const rawBrands = (rows || []).map(mapDbToDomain)
 
     // Consultamos productos para calcular productsCount por marca
-    const { data: productRows } = await supabaseClient
+    const { data: productRows } = await fetchAllRows((from, to) => supabaseClient
       .from('products')
       .select('brand_id')
+      .order('id', { ascending: true })
+      .range(from, to))
 
     const productCountMap = new Map<string, number>()
     ;(productRows || []).forEach((p: any) => {
@@ -130,9 +133,11 @@ export class BrandRepository {
     const active = rows?.filter((r: any) => r.is_active).length || 0
     const inactive = total - active
 
-    const { data: prods } = await supabaseClient
+    const { data: prods } = await fetchAllRows((from, to) => supabaseClient
       .from('products')
       .select('brand_id')
+      .order('id', { ascending: true })
+      .range(from, to))
 
     const uniqueBrandsWithProds = new Set<string>()
     prods?.forEach((p: any) => {

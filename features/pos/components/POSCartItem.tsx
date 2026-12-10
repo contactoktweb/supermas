@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { AppIcon } from '@/components/ui/Icon'
 import { POSCartItem as POSCartItemType } from '../types'
 
@@ -25,6 +25,21 @@ export function POSCartItem({
   onOpenDiscount,
   onRemove,
 }: POSCartItemProps) {
+  // La cantidad escrita se aplica al salir del campo o con Enter (bajarla pide código de autorización).
+  const [draftQty, setDraftQty] = useState(String(item.quantity))
+  useEffect(() => setDraftQty(String(item.quantity)), [item.quantity])
+
+  const commitQty = () => {
+    const parsed = parseInt(draftQty, 10)
+    if (!Number.isFinite(parsed) || parsed === item.quantity) {
+      setDraftQty(String(item.quantity))
+      return
+    }
+    // Se muestra la cantidad actual hasta que se confirme el cambio
+    setDraftQty(String(item.quantity))
+    onUpdateQuantity(item.productId, parsed)
+  }
+
   return (
     <div
       style={{
@@ -106,11 +121,16 @@ export function POSCartItem({
             type="number"
             min="1"
             max={item.availableStock}
-            value={item.quantity}
+            value={draftQty}
             aria-label={`Cantidad de ${item.productName}`}
-            onChange={(e) =>
-              onUpdateQuantity(item.productId, parseInt(e.target.value) || 0)
-            }
+            onChange={(e) => setDraftQty(e.target.value)}
+            onBlur={commitQty}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                commitQty()
+              }
+            }}
             style={{
               width: 38,
               height: 26,

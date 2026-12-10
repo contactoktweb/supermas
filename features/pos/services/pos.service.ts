@@ -12,6 +12,8 @@ import {
   POSPaymentLine,
   POSBankAccountOption,
   POSOpenCashSession,
+  POSAuthorizationAction,
+  POSAuthorizationResult,
 } from '../types'
 import { getCustomerCreditStatus } from '../utils/customer-credit'
 import { computePOSLineAmounts } from '../utils/line-amounts'
@@ -51,6 +53,26 @@ export class POSService {
   ): Promise<POSProduct[]> {
     this.checkPermission(user, 'pos.access')
     return this.repo.getProductsForLocation(locationId, query, category)
+  }
+
+  /**
+   * Consume un código de autorización del administrador o encargado de caja para quitar,
+   * reducir, vaciar o descontar en la factura POS. Queda el registro en el servidor.
+   */
+  async useAuthorizationCode(
+    input: {
+      code: string
+      action: POSAuthorizationAction
+      cashSessionId: string
+      productId?: string | null
+      details?: Record<string, unknown>
+    },
+    user: POSUserContext = DEFAULT_POS_USER
+  ): Promise<POSAuthorizationResult> {
+    this.checkPermission(user, 'pos.access')
+    const code = input.code.replace(/\D/g, '')
+    if (code.length !== 6) return { success: false, message: 'El código debe tener 6 dígitos.' }
+    return this.repo.useAuthorizationCode({ ...input, code })
   }
 
   /**

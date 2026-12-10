@@ -6,6 +6,8 @@ import {
   CashMovement,
   CashSessionSummary,
   CashOpeningKey,
+  POSAuthorizationCode,
+  POSAuthorizationLogEntry,
   OpenSessionPayload,
   RecordCashMovementPayload,
   CloseSessionPayload,
@@ -195,6 +197,45 @@ export class CashSessionRepository {
   /**
    * Clave de apertura del día (solo para quien tenga pos.opening_key o sea administrador)
    */
+  /** Genera un código de autorización POS de un solo uso (fn_pos_generate_authorization_code, 099). */
+  async generateAuthorizationCode(): Promise<POSAuthorizationCode> {
+    const { data, error } = await supabaseClient.rpc('fn_pos_generate_authorization_code')
+    if (error) {
+      console.error('Error al generar código de autorización:', error)
+      throw new Error(error.message || 'No fue posible generar el código de autorización.')
+    }
+    return { code: data.code, expiresAt: data.expires_at, validMinutes: Number(data.valid_minutes || 10) }
+  }
+
+  /** Registro de autorizaciones usadas en el POS (eliminaciones y descuentos). */
+  async listAuthorizations(params: { page: number; pageSize: number }): Promise<{ data: POSAuthorizationLogEntry[]; total: number }> {
+    const { data, error } = await supabaseClient.rpc('fn_pos_list_authorizations', {
+      p_limit: params.pageSize,
+      p_offset: (params.page - 1) * params.pageSize,
+    })
+    if (error) {
+      console.error('Error al consultar el registro de autorizaciones:', error)
+      throw new Error(error.message || 'No fue posible consultar el registro de autorizaciones.')
+    }
+    const rows = (data as any[]) || []
+    return {
+      total: rows.length > 0 ? Number(rows[0].total_count || 0) : 0,
+      data: rows.map((r) => ({
+        id: r.id,
+        usedAt: r.used_at,
+        action: r.action,
+        productName: r.product_name,
+        productSku: r.product_sku,
+        discountPercent: r.discount_percent != null ? Number(r.discount_percent) : null,
+        details: r.details || {},
+        cashierName: r.cashier_name || 'Usuario',
+        approverName: r.approver_name || 'Administrador',
+        locationName: r.location_name,
+        saleNumber: r.sale_number,
+      })),
+    }
+  }
+
   async getOpeningKey(): Promise<CashOpeningKey> {
     const { data, error } = await supabaseClient.rpc('fn_get_cash_opening_key')
 

@@ -9,6 +9,8 @@ import {
   CashMovement,
   CashSessionSummary,
   CashOpeningKey,
+  POSAuthorizationCode,
+  POSAuthorizationLogEntry,
   OpenSessionPayload,
   RecordCashMovementPayload,
   CloseSessionPayload,
@@ -63,6 +65,14 @@ export class CashSessionService {
 
   async getOpeningKey(): Promise<CashOpeningKey> {
     return this.repository.getOpeningKey()
+  }
+
+  async generateAuthorizationCode(): Promise<POSAuthorizationCode> {
+    return this.repository.generateAuthorizationCode()
+  }
+
+  async listAuthorizations(page = 1, pageSize = 20): Promise<{ data: POSAuthorizationLogEntry[]; total: number }> {
+    return this.repository.listAuthorizations({ page, pageSize })
   }
 
   async recordMovement(input: RecordCashMovementPayload): Promise<any> {

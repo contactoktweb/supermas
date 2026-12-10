@@ -13,9 +13,21 @@ import {
   POSUserContext,
   POSBankAccountOption,
   POSOpenCashSession,
+  POSAuthorizationAction,
+  POSAuthorizationResult,
 } from '../types'
 import { supabaseClient } from '@/lib/supabase/client'
 import { getRuntimeSettings } from '@/features/settings/services/runtime-settings'
+
+/** Acción del carrito que espera el código de autorización. */
+export interface PendingPOSAuthorization {
+  action: POSAuthorizationAction
+  productId?: string | null
+  title: string
+  description: string
+  details: Record<string, unknown>
+  run: () => void
+}
 
 /** Productos por página en el catálogo del POS. */
 const POS_PAGE_SIZE = 60
@@ -353,9 +365,9 @@ export function usePOS() {
     })
   }, [currentCustomer])
 
-  const updateQuantity = useCallback((productId: string, newQty: number) => {
+  const updateQuantityInternal = useCallback((productId: string, newQty: number) => {
     if (newQty <= 0) {
-      removeFromCart(productId)
+      removeFromCartInternal(productId)
       return
     }
 
@@ -377,7 +389,7 @@ export function usePOS() {
     )
   }, [])
 
-  const applyDiscount = useCallback((productId: string, percent: number, reason?: string) => {
+  const applyDiscountInternal = useCallback((productId: string, percent: number, reason?: string) => {
     const clamped = Math.min(100, Math.max(0, percent))
     setCart((prev) =>
       prev.map((item) => {
@@ -394,14 +406,154 @@ export function usePOS() {
     )
   }, [])
 
-  const removeFromCart = useCallback((productId: string) => {
+  const removeFromCartInternal = useCallback((productId: string) => {
     setCart((prev) => prev.filter((i) => i.productId !== productId))
   }, [])
 
-  const clearCart = useCallback(() => {
+  const clearCartInternal = useCallback(() => {
     setCart([])
     checkoutKeyRef.current = null
   }, [])
+
+  // 4b. Autorización del administrador o encargado de caja (código de un solo uso, migración 099).
+  //     Quitar un producto, bajar su cantidad, vaciar el carrito o aplicar un descuento queda en
+  //     espera hasta que el cajero escriba un código válido; el servidor guarda el registro.
+  const [pendingAuthorization, setPendingAuthorization] = useState<PendingPOSAuthorization | null>(null)
+  const cartRef = useRef(cart)
+  cartRef.current = cart
+
+  const requestAuthorization = useCallback(
+    (request: PendingPOSAuthorization) => {
+      if (!cashSession) {
+        alert('Abre un turno de caja para poder autorizar esta acción.')
+        return
+      }
+      setPendingAuthorization(request)
+    },
+    [cashSession]
+  )
+
+  const cancelAuthorization = useCallback(() => setPendingAuthorization(null), [])
+
+  const submitAuthorizationCode = useCallback(
+    async (code: string): Promise<POSAuthorizationResult> => {
+      const pending = pendingAuthorization
+      if (!pending || !cashSession) return { success: false, message: 'No hay una acción pendiente por autorizar.' }
+      const result = await posService.useAuthorizationCode(
+        {
+          code,
+          action: pending.action,
+          cashSessionId: cashSession.id,
+          productId: pending.productId ?? null,
+          details: pending.details,
+        },
+        userContextRef.current
+      )
+      if (result.success) {
+        pending.run()
+        setPendingAuthorization(null)
+      }
+      return result
+    },
+    [pendingAuthorization, cashSession]
+  )
+
+  const lineSummary = (item: POSCartItem) => ({
+    product_name: item.productName,
+    sku: item.sku,
+    quantity: item.quantity,
+    unit_price: item.unitPrice,
+    discount_percent: item.discountPercent,
+    line_total: item.total,
+  })
+
+  const removeFromCart = useCallback(
+    (productId: string) => {
+      const item = cartRef.current.find((i) => i.productId === productId)
+      if (!item) return
+      requestAuthorization({
+        action: 'REMOVE_ITEM',
+        productId,
+        title: 'Quitar producto de la factura',
+        description: `${item.productName} · ${item.quantity} ${item.unitOfMeasure || 'und'}`,
+        details: lineSummary(item),
+        run: () => removeFromCartInternal(productId),
+      })
+    },
+    [requestAuthorization, removeFromCartInternal]
+  )
+
+  const updateQuantity = useCallback(
+    (productId: string, newQty: number) => {
+      const item = cartRef.current.find((i) => i.productId === productId)
+      if (!item) return
+      if (newQty >= item.quantity) {
+        updateQuantityInternal(productId, newQty)
+        return
+      }
+      if (newQty <= 0) {
+        removeFromCart(productId)
+        return
+      }
+      const removed = item.quantity - newQty
+      requestAuthorization({
+        action: 'REDUCE_QUANTITY',
+        productId,
+        title: 'Reducir cantidad',
+        description: `${item.productName}: de ${item.quantity} a ${newQty}`,
+        details: {
+          ...lineSummary(item),
+          from_quantity: item.quantity,
+          to_quantity: newQty,
+          removed_quantity: removed,
+          removed_total: Math.round((item.total * removed) / item.quantity),
+        },
+        run: () => updateQuantityInternal(productId, newQty),
+      })
+    },
+    [requestAuthorization, updateQuantityInternal, removeFromCart]
+  )
+
+  const clearCart = useCallback(() => {
+    const items = cartRef.current
+    if (items.length === 0) return
+    const total = items.reduce((acc, i) => acc + i.total, 0)
+    requestAuthorization({
+      action: 'CLEAR_CART',
+      productId: null,
+      title: 'Vaciar la factura',
+      description: `${items.length} producto(s) por ${new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(total)}`,
+      details: { items_count: items.length, total, items: items.map(lineSummary) },
+      run: clearCartInternal,
+    })
+  }, [requestAuthorization, clearCartInternal])
+
+  const applyDiscount = useCallback(
+    (productId: string, percent: number, reason?: string) => {
+      const item = cartRef.current.find((i) => i.productId === productId)
+      if (!item) return
+      const clamped = Math.min(100, Math.max(0, percent))
+      // Quitar o mantener el mismo descuento no necesita código
+      if (clamped <= 0 || clamped === item.discountPercent) {
+        applyDiscountInternal(productId, clamped, clamped > 0 ? reason : undefined)
+        return
+      }
+      requestAuthorization({
+        action: 'DISCOUNT',
+        productId,
+        title: `Descuento del ${clamped}%`,
+        description: `${item.productName}${reason ? ` · ${reason}` : ''}`,
+        details: {
+          ...lineSummary(item),
+          discount_percent: clamped,
+          previous_discount_percent: item.discountPercent,
+          reason: reason || null,
+        },
+        run: () => applyDiscountInternal(productId, clamped, reason),
+      })
+    },
+    [requestAuthorization, applyDiscountInternal]
+  )
 
   // 5. Scan Barcode directly
   const handleScanBarcode = useCallback(async (code: string) => {
@@ -480,7 +632,7 @@ export function usePOS() {
       setTicketReceipt(receipt)
       setIsPaymentModalOpen(false)
       setIsReceiptModalOpen(true)
-      clearCart()
+      clearCartInternal()
       setMixedCashAmount(0)
       void fetchProducts({ silent: true }) // Actualiza existencias sin bloquear el catálogo
     } catch (err: unknown) {
@@ -591,6 +743,10 @@ export function usePOS() {
     applyDiscount,
     removeFromCart,
     clearCart,
+    // Autorizaciones
+    pendingAuthorization,
+    submitAuthorizationCode,
+    cancelAuthorization,
     totals,
     // Checkout
     isPaymentModalOpen,

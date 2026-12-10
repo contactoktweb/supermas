@@ -291,6 +291,39 @@ export interface CashOpeningKey {
   validUntil: string
 }
 
+/** Acciones del POS que exigen código de autorización (migración 099). */
+export type POSAuthorizationAction = 'REMOVE_ITEM' | 'REDUCE_QUANTITY' | 'CLEAR_CART' | 'DISCOUNT'
+
+/** Código de un solo uso generado por el administrador o encargado de caja. */
+export interface POSAuthorizationCode {
+  code: string
+  expiresAt: string
+  validMinutes: number
+}
+
+export interface POSAuthorizationResult {
+  success: boolean
+  message?: string
+  locked?: boolean
+  authorizationId?: string
+  authorizedBy?: string
+}
+
+/** Renglón del registro de autorizaciones (eliminaciones y descuentos). */
+export interface POSAuthorizationLogEntry {
+  id: string
+  usedAt: string
+  action: POSAuthorizationAction
+  productName: string | null
+  productSku: string | null
+  discountPercent: number | null
+  details: Record<string, any>
+  cashierName: string
+  approverName: string
+  locationName: string | null
+  saleNumber: string | null
+}
+
 export interface RecordCashMovementPayload {
   sessionId: string
   type: 'CASH_IN' | 'CASH_OUT'

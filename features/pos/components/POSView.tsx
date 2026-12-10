@@ -13,6 +13,7 @@ import { POSPaymentModal } from './POSPaymentModal'
 import { POSTicketReceiptModal } from './POSTicketReceiptModal'
 import { POSDailySalesDrawer } from './POSDailySalesDrawer'
 import { POSDiscountModal } from './POSDiscountModal'
+import { POSAuthorizationModal } from './POSAuthorizationModal'
 import { useCustomerDisplayBroadcast } from '../customer-display/useCustomerDisplayBroadcast'
 
 interface POSViewProps {
@@ -60,6 +61,9 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
     applyDiscount,
     removeFromCart,
     clearCart,
+    pendingAuthorization,
+    submitAuthorizationCode,
+    cancelAuthorization,
     totals,
     // Checkout
     isPaymentModalOpen,
@@ -359,6 +363,13 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
         onClose={() => setIsDiscountModalOpen(false)}
         item={itemForDiscount}
         onApplyDiscount={applyDiscount}
+      />
+
+      {/* Código de autorización para quitar, reducir, vaciar o descontar */}
+      <POSAuthorizationModal
+        request={pendingAuthorization}
+        onSubmit={submitAuthorizationCode}
+        onCancel={cancelAuthorization}
       />
     </div>
   )

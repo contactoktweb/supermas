@@ -11,6 +11,7 @@ import type { CashRegister, CashSession, CashSessionSummary } from '../types'
 import { CashFeedbackBanner } from './cash/CashFeedbackBanner'
 import { CashKpiGrid } from './cash/CashKpiGrid'
 import { CashOpeningKeyCard } from './cash/CashOpeningKeyCard'
+import { PosAuthorizationPanel } from './cash/PosAuthorizationPanel'
 import { CashRegistersPanel } from './cash/CashRegistersPanel'
 import { CashSessionsHistoryTable } from './cash/CashSessionsHistoryTable'
 import { OpenCashSessionModal, OpenCashSessionValues } from './cash/OpenCashSessionModal'
@@ -232,6 +233,9 @@ export function CashSessionsPage() {
       />
 
       {canViewOpeningKey && <CashOpeningKeyCard />}
+
+      {/* Mismo criterio que fn_pos_generate_authorization_code (099). */}
+      {canViewOpeningKey && <PosAuthorizationPanel />}
 
       <ScrollableTabs>
         {TABS.map((tab) => {

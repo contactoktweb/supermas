@@ -8,6 +8,8 @@ import {
   POSBankAccountOption,
   POSExecuteSaleInput,
   POSExecuteSaleResult,
+  POSAuthorizationAction,
+  POSAuthorizationResult,
 } from '../types'
 import { SELF_REGISTERED_CUSTOMER_NOTE } from '@/features/customer-self-registration/routes'
 
@@ -69,6 +71,37 @@ function mapCustomerRow(c: any): POSCustomer {
 }
 
 export class POSRepository {
+  /**
+   * Valida y consume un código de autorización de un solo uso (fn_pos_use_authorization_code, 099)
+   * y deja el registro de la acción (quitar, reducir, vaciar o descuento).
+   */
+  async useAuthorizationCode(input: {
+    code: string
+    action: POSAuthorizationAction
+    cashSessionId: string
+    productId?: string | null
+    details?: Record<string, unknown>
+  }): Promise<POSAuthorizationResult> {
+    const { data, error } = await supabaseClient.rpc('fn_pos_use_authorization_code', {
+      p_code: input.code,
+      p_action: input.action,
+      p_cash_session_id: input.cashSessionId,
+      p_product_id: input.productId ?? null,
+      p_details: input.details ?? {},
+    })
+    if (error) {
+      console.error('Error al validar código de autorización:', error)
+      return { success: false, message: error.message || 'No fue posible validar el código.' }
+    }
+    return {
+      success: Boolean(data?.success),
+      message: data?.message,
+      locked: Boolean(data?.locked),
+      authorizationId: data?.authorization_id,
+      authorizedBy: data?.authorized_by,
+    }
+  }
+
   /**
    * Resuelve el company_id del usuario autenticado actual bajo RLS de forma estricta
    */

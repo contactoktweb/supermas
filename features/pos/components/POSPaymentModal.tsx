@@ -26,13 +26,16 @@ interface POSPaymentModalProps {
   setMixedCashAmount?: (v: number) => void
   mixedRestMethod?: 'TARJETA' | 'TRANSFERENCIA'
   setMixedRestMethod?: (m: 'TARJETA' | 'TRANSFERENCIA') => void
+  /** Número de aprobación del voucher del datáfono Redeban (pagos con tarjeta). */
+  cardApprovalCode?: string
+  setCardApprovalCode?: (v: string) => void
   /** Sin caja abierta en la sede el servidor rechaza efectivo: se deshabilitan Efectivo y Mixto. */
   canReceiveCash?: boolean
 }
 
 const ALL_PAYMENT_METHODS: { id: POSPaymentMethod; label: string; iconName: 'sales' | 'creditCard' | 'webOrders' | 'transfers' | 'wallet'; description: string }[] = [
   { id: 'EFECTIVO', label: 'Efectivo', iconName: 'sales', description: 'Pago en caja' },
-  { id: 'TARJETA', label: 'Tarjeta Débito/Crédito', iconName: 'creditCard', description: 'Datáfono' },
+  { id: 'TARJETA', label: 'Tarjeta Débito/Crédito', iconName: 'creditCard', description: 'Datáfono Redeban' },
   { id: 'TRANSFERENCIA', label: 'Transferencia QR', iconName: 'webOrders', description: 'Nequi / Bancolombia' },
   { id: 'MIXTO', label: 'Mixto', iconName: 'transfers', description: POS_CARD_PAYMENTS_ENABLED ? 'Efectivo + otro medio' : 'Efectivo + transferencia' },
   { id: 'CREDITO', label: 'Crédito', iconName: 'wallet', description: 'Cargo a la cuenta del cliente' },
@@ -70,6 +73,8 @@ export function POSPaymentModal({
   setMixedCashAmount,
   mixedRestMethod = 'TRANSFERENCIA',
   setMixedRestMethod,
+  cardApprovalCode = '',
+  setCardApprovalCode,
   canReceiveCash = true,
 }: POSPaymentModalProps) {
   const cashInputRef = useRef<HTMLInputElement>(null)
@@ -84,6 +89,8 @@ export function POSPaymentModal({
   const usableAccounts = bankAccounts.filter((a) => a.hasLedger)
   const mixedInvalid = paymentMethod === 'MIXTO' && (mixedCashAmount <= 0 || mixedCashAmount >= totalAmount)
   const bankMissing = needsBank && !bankAccountId
+  const usesCard = paymentMethod === 'TARJETA' || (paymentMethod === 'MIXTO' && mixedRestMethod === 'TARJETA')
+  const approvalMissing = usesCard && cardApprovalCode.trim().length < 4
   const isCredit = paymentMethod === 'CREDITO'
   const creditStatus = getCustomerCreditStatus(customer, amountDue)
   const creditBlocked = isCredit && !creditStatus.allowed
@@ -305,8 +312,33 @@ export function POSPaymentModal({
                 </div>
               </>
             )}
+            {usesCard && (
+              <>
+                <label
+                  htmlFor="pos-card-approval"
+                  style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}
+                >
+                  Número de aprobación (voucher Redeban)
+                </label>
+                <input
+                  id="pos-card-approval"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={12}
+                  value={cardApprovalCode}
+                  onChange={(e) => setCardApprovalCode?.(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 12))}
+                  placeholder="Ej. 123456"
+                  aria-describedby="pos-card-approval-help"
+                  style={{ width: '100%', height: 42, padding: '0 12px', fontSize: 18, fontWeight: 800, letterSpacing: '0.1em', borderRadius: 10, border: approvalMissing ? '2px solid #f59e0b' : '2px solid #cbd5e1', color: 'var(--navy)' }}
+                />
+                <span id="pos-card-approval-help" style={{ fontSize: 11, color: '#64748b' }}>
+                  Cobra primero en el datáfono y copia el número de aprobación que sale en el voucher.
+                </span>
+              </>
+            )}
             <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}>
-              Cuenta bancaria que recibe el dinero
+              {usesCard ? 'Cuenta bancaria donde abona Redeban' : 'Cuenta bancaria que recibe el dinero'}
             </label>
             {usableAccounts.length === 0 ? (
               <p style={{ margin: 0, fontSize: 12, color: '#991b1b' }}>
@@ -548,7 +580,7 @@ export function POSPaymentModal({
           <button
             type="button"
             onClick={onConfirmPayment}
-            disabled={loading || isInsufficient || totalAmount <= 0 || bankMissing || mixedInvalid || creditBlocked}
+            disabled={loading || isInsufficient || totalAmount <= 0 || bankMissing || mixedInvalid || creditBlocked || approvalMissing}
             className="primary-button"
             style={{
               height: 42,

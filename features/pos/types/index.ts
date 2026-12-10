@@ -21,6 +21,8 @@ export interface POSPaymentLine {
   method: 'CASH' | 'BANK_TRANSFER' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'CREDIT'
   amount: number | null
   bank_account_id?: string | null
+  /** Referencia del pago (p. ej. número de aprobación del voucher Redeban) */
+  reference?: string
 }
 
 /** Datos que se envían a fn_execute_pos_sale_with_payments (el servidor recalcula precios, impuestos y stock). */
@@ -122,6 +124,8 @@ export interface POSSalePayload {
   bankAccountId?: string
   mixedCashAmount?: number
   mixedRestMethod?: 'TARJETA' | 'TRANSFERENCIA'
+  /** Número de aprobación del voucher del datáfono Redeban */
+  cardApprovalCode?: string
   /** Clave del intento de cobro (UUID). Se reutiliza en los reintentos hasta que la venta se confirme. */
   idempotencyKey?: string
   items: Array<{

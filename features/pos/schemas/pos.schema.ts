@@ -39,6 +39,12 @@ export const posSalePayloadSchema = z.object({
   mixedCashAmount: z.number().nonnegative().optional(),
   /** Pago mixto: medio del valor restante */
   mixedRestMethod: z.enum(['TARJETA', 'TRANSFERENCIA']).optional(),
+  /** Número de aprobación del voucher del datáfono Redeban (obligatorio si se paga con tarjeta) */
+  cardApprovalCode: z
+    .string()
+    .trim()
+    .regex(/^[0-9A-Za-z]{4,12}$/, 'El número de aprobación del datáfono debe tener entre 4 y 12 caracteres.')
+    .optional(),
   /** Clave del intento de cobro (UUID): se repite en los reintentos para no duplicar la venta */
   idempotencyKey: z.string().uuid('Clave de cobro inválida').optional(),
 })

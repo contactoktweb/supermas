@@ -217,12 +217,17 @@ export class POSService {
    * Arma los pagos que se registran con la venta. El valor del medio no efectivo va en null:
    * el servidor le asigna el saldo exacto del total que él mismo calcula (evita diferencias de centavos).
    */
-  private buildPayments(validated: { paymentMethod: POSPaymentMethod; bankAccountId?: string; mixedCashAmount?: number; mixedRestMethod?: 'TARJETA' | 'TRANSFERENCIA' }, totalAmount: number): POSPaymentLine[] {
+  private buildPayments(validated: { paymentMethod: POSPaymentMethod; bankAccountId?: string; mixedCashAmount?: number; mixedRestMethod?: 'TARJETA' | 'TRANSFERENCIA'; cardApprovalCode?: string }, totalAmount: number): POSPaymentLine[] {
     const bankMethod = (m: 'TARJETA' | 'TRANSFERENCIA'): POSPaymentLine['method'] => (m === 'TARJETA' ? 'CREDIT_CARD' : 'BANK_TRANSFER')
     const usesCard = validated.paymentMethod === 'TARJETA' || (validated.paymentMethod === 'MIXTO' && validated.mixedRestMethod === 'TARJETA')
     if (usesCard && !POS_CARD_PAYMENTS_ENABLED) {
       throw new Error('El POS no recibe pagos con tarjeta por ahora. Use efectivo o transferencia.')
     }
+    // Pago con datáfono Redeban: el número de aprobación del voucher queda como referencia del pago.
+    if (usesCard && !validated.cardApprovalCode) {
+      throw new Error('Escribe el número de aprobación del voucher del datáfono Redeban.')
+    }
+    const cardReference = usesCard ? `Redeban aprob. ${validated.cardApprovalCode}` : undefined
     switch (validated.paymentMethod) {
       case 'EFECTIVO':
         return [{ method: 'CASH', amount: null }]
@@ -231,7 +236,14 @@ export class POSService {
         if (!validated.bankAccountId) {
           throw new Error('Seleccione la cuenta bancaria que recibe el pago (necesaria para la contabilidad).')
         }
-        return [{ method: bankMethod(validated.paymentMethod), amount: null, bank_account_id: validated.bankAccountId }]
+        return [
+          {
+            method: bankMethod(validated.paymentMethod),
+            amount: null,
+            bank_account_id: validated.bankAccountId,
+            ...(validated.paymentMethod === 'TARJETA' ? { reference: cardReference } : {}),
+          },
+        ]
       case 'MIXTO': {
         const cash = Math.round(Number(validated.mixedCashAmount || 0))
         if (cash <= 0 || cash >= totalAmount) {
@@ -242,7 +254,12 @@ export class POSService {
         }
         return [
           { method: 'CASH', amount: cash },
-          { method: bankMethod(validated.mixedRestMethod || 'TRANSFERENCIA'), amount: null, bank_account_id: validated.bankAccountId },
+          {
+            method: bankMethod(validated.mixedRestMethod || 'TRANSFERENCIA'),
+            amount: null,
+            bank_account_id: validated.bankAccountId,
+            ...(validated.mixedRestMethod === 'TARJETA' ? { reference: cardReference } : {}),
+          },
         ]
       }
       case 'CREDITO':

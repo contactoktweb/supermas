@@ -87,6 +87,8 @@ export function usePOS() {
   const [bankAccountId, setBankAccountId] = useState<string>('')
   const [mixedCashAmount, setMixedCashAmount] = useState<number>(0)
   const [mixedRestMethod, setMixedRestMethod] = useState<'TARJETA' | 'TRANSFERENCIA'>('TRANSFERENCIA')
+  // Número de aprobación del voucher del datáfono Redeban
+  const [cardApprovalCode, setCardApprovalCode] = useState('')
 
   useEffect(() => {
     posService
@@ -617,6 +619,7 @@ export function usePOS() {
           bankAccountId: bankAccountId || undefined,
           mixedCashAmount: paymentMethod === 'MIXTO' ? mixedCashAmount : undefined,
           mixedRestMethod: paymentMethod === 'MIXTO' ? mixedRestMethod : undefined,
+          cardApprovalCode: cardApprovalCode.trim() || undefined,
           idempotencyKey: checkoutKeyRef.current,
           items: cart.map((i) => ({
             productId: i.productId,
@@ -634,6 +637,7 @@ export function usePOS() {
       setIsReceiptModalOpen(true)
       clearCartInternal()
       setMixedCashAmount(0)
+      setCardApprovalCode('')
       void fetchProducts({ silent: true }) // Actualiza existencias sin bloquear el catálogo
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al procesar la venta POS'
@@ -762,6 +766,8 @@ export function usePOS() {
     setMixedCashAmount,
     mixedRestMethod,
     setMixedRestMethod,
+    cardApprovalCode,
+    setCardApprovalCode,
     paymentLoading,
     paymentError,
     handleProcessSale,

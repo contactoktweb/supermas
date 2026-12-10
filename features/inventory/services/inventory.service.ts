@@ -134,10 +134,7 @@ export class InventoryService {
     locationId: string,
     locationName: string
   ): Promise<PhysicalCountSession> {
-    const { data } = await inventoryRepository.getStockLevelsByLocation({
-      locationId,
-      pageSize: 100,
-    })
+    const data = await inventoryRepository.getAllStockLevelsByLocation({ locationId })
 
     const items: PhysicalCountItem[] = data.map((item) => ({
       productId: item.productId,

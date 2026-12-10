@@ -68,7 +68,10 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
   const [error, setError] = useState<string | null>(null)
 
   // Sub-resources
-  const [inventory, setInventory] = useState<WarehouseInventoryItem[]>([])
+  // Inventario: solo un resumen (total y primeras alertas); la pestaña Inventario pagina por su cuenta.
+  const [lowStockItems, setLowStockItems] = useState<WarehouseInventoryItem[]>([])
+  const [inventoryTotal, setInventoryTotal] = useState(0)
+  const [inventoryRefreshKey, setInventoryRefreshKey] = useState(0)
   const [movements, setMovements] = useState<WarehouseMovement[]>([])
   const [sales, setSales] = useState<WarehouseSaleRecord[]>([])
   const [purchases, setPurchases] = useState<WarehousePurchaseRecord[]>([])
@@ -109,7 +112,8 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
 
       const [
         allWhs,
-        inv,
+        invTotal,
+        lowStock,
         movs,
         sal,
         pur,
@@ -119,7 +123,14 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
         usrs,
       ] = await Promise.all([
         warehouseService.listWarehouses({ pageSize: 100 }),
-        warehouseService.getWarehouseInventory(warehouseId),
+        warehouseService.getWarehouseInventoryPage(warehouseId, { page: 1, pageSize: 1 }),
+        warehouseService.getWarehouseInventoryPage(warehouseId, {
+          status: 'ATTENTION',
+          sortField: 'currentStock',
+          sortDirection: 'asc',
+          page: 1,
+          pageSize: 4,
+        }),
         warehouseService.getWarehouseMovements(warehouseId),
         warehouseService.getWarehouseSales(warehouseId, period),
         warehouseService.getWarehousePurchases(warehouseId, period),
@@ -130,7 +141,9 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
       ])
 
       setAllWarehouses(allWhs.data)
-      setInventory(inv)
+      setInventoryTotal(invTotal.total)
+      setLowStockItems(lowStock.data)
+      setInventoryRefreshKey((k) => k + 1)
       setMovements(movs)
       setSales(sal)
       setPurchases(pur)
@@ -180,14 +193,22 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
   }
 
   const handleAdjustStock = async (data: StockAdjustmentFormData) => {
-    const { movement, updatedItem } = await warehouseService.adjustStock(data, {
+    const { movement } = await warehouseService.adjustStock(data, {
       id: user?.id || '',
       name: user?.fullName || user?.email || 'Administrador',
     })
 
-    setInventory((prev) =>
-      prev.map((i) => (i.productId === updatedItem.productId ? updatedItem : i))
-    )
+    setInventoryRefreshKey((k) => k + 1)
+    warehouseService
+      .getWarehouseInventoryPage(warehouseId, {
+        status: 'ATTENTION',
+        sortField: 'currentStock',
+        sortDirection: 'asc',
+        page: 1,
+        pageSize: 4,
+      })
+      .then((res) => setLowStockItems(res.data))
+      .catch(() => {})
     setMovements((prev) => [movement, ...prev])
 
     // Update parent metrics
@@ -376,7 +397,8 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
         {activeTab === 'RESUMEN' && (
           <WarehouseOverviewTab
             warehouse={warehouse}
-            inventory={inventory}
+            lowStockItems={lowStockItems}
+            totalProducts={inventoryTotal}
             transfers={transfers}
             movements={movements}
             canReadCost={permissions.canReadCost}
@@ -387,7 +409,7 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
         {activeTab === 'INVENTARIO' && (
           <WarehouseInventoryTab
             warehouse={warehouse}
-            inventory={inventory}
+            refreshKey={inventoryRefreshKey}
             permissions={permissions}
             canReadCost={permissions.canReadCost}
             onAdjustStock={(item) => {
@@ -464,7 +486,6 @@ export function WarehouseDetailPage({ warehouseId, onBack }: WarehouseDetailPage
         locationId={warehouse.id}
         locationName={warehouse.name}
         item={adjustItem}
-        inventory={inventory}
         isOpen={isAdjustOpen}
         onClose={() => {
           setIsAdjustOpen(false)

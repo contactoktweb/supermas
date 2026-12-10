@@ -54,6 +54,18 @@ export class POSService {
   }
 
   /**
+   * Una página del catálogo POS buscada en la base de datos, con el total de coincidencias.
+   */
+  async searchProducts(
+    locationId: string,
+    options: { query?: string; category?: string; page?: number; pageSize?: number },
+    user: POSUserContext = DEFAULT_POS_USER
+  ): Promise<{ products: POSProduct[]; total: number }> {
+    this.checkPermission(user, 'pos.access')
+    return this.repo.searchProductsForLocation(locationId, options)
+  }
+
+  /**
    * Búsqueda rápida por código de barras o SKU
    */
   async scanBarcode(
@@ -246,7 +258,11 @@ export class POSService {
     }
 
     // 3. Obtener catálogo y existencias en la bodega
-    const productsInLocation = await this.repo.getProductsForLocation(validated.locationId)
+    const saleProductIds = Array.from(new Set(validated.items.map((i) => i.productId)))
+    const { products: productsInLocation } = await this.repo.searchProductsForLocation(validated.locationId, {
+      productIds: saleProductIds,
+      pageSize: Math.max(1, saleProductIds.length),
+    })
 
     const processedLines: Array<{
       productId: string

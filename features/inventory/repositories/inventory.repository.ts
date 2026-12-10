@@ -36,344 +36,160 @@ export class InventoryRepository {
   }
 
   /**
-   * Obtiene las existencias de inventario por bodega directamente desde Supabase/PostgreSQL.
-   * Regla Fase 4: Todo producto activo de la empresa aparece en cada bodega autorizada;
-   * si no existe fila en stock_levels, se visualiza con cantidad 0 sin registros artificiales.
+   * Existencias por bodega (producto x bodega activa), paginadas en PostgreSQL
+   * (fn_inventory_stock_page, migración 098). Todo producto activo aparece en cada bodega;
+   * si no tiene fila en stock_levels se muestra con cantidad 0, sin crear registros.
+   * Solo viaja la página pedida; `total` es el número de registros que cumplen los filtros.
    */
   public async getStockLevelsByLocation(
-    params: InventoryFilterParams
+    params: InventoryFilterParams & { productIds?: string[] }
   ): Promise<{ data: InventoryStockLevel[]; total: number }> {
-    // 1. Obtener productos activos
-    const { data: productsData, error: prodErr } = await fetchAllRows((from, to) => supabaseClient
-      .from('products')
-      .select(`
-        id,
-        sku,
-        barcode,
-        name,
-        unit_of_measure,
-        cost_price,
-        primary_image_url,
-        categories ( name ),
-        brands ( name )
-      `)
-      .eq('is_active', true)
-      .order('name', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to))
-
-    if (prodErr || !productsData) {
-      console.error('Error al consultar productos en inventario:', prodErr)
-      return { data: [], total: 0 }
-    }
-
-    // 2. Obtener bodegas activas
-    let locQuery = supabaseClient
-      .from('locations')
-      .select('id, code, name')
-      .eq('status', 'ACTIVE')
-
-    if (params.locationId && params.locationId !== 'ALL') {
-      locQuery = locQuery.eq('id', params.locationId)
-    }
-
-    const { data: locationsData, error: locErr } = await locQuery
-    if (locErr || !locationsData) {
-      console.error('Error al consultar bodegas en inventario:', locErr)
-      return { data: [], total: 0 }
-    }
-
-    // 3. Obtener niveles de stock reales desde public.stock_levels
-    const stockLocationId = params.locationId && params.locationId !== 'ALL' ? params.locationId : null
-    const { data: stockLevelsData, error: stockErr } = await fetchAllRows((from, to) => {
-      let stockQuery = supabaseClient
-        .from('stock_levels')
-        .select('id, product_id, location_id, quantity, min_stock, max_stock, average_cost, health_status, last_movement_at')
-      if (stockLocationId) stockQuery = stockQuery.eq('location_id', stockLocationId)
-      return stockQuery.order('id', { ascending: true }).range(from, to)
-    })
-    if (stockErr) {
-      console.error('Error al consultar stock_levels:', stockErr)
-    }
-
-    const stockMap = new Map<string, any>()
-    if (stockLevelsData) {
-      for (const sl of stockLevelsData) {
-        stockMap.set(`${sl.product_id}_${sl.location_id}`, sl)
-      }
-    }
-
-    // 4. Cruzar productos con bodegas (LEFT JOIN virtual)
-    let list: InventoryStockLevel[] = []
-
-    for (const loc of locationsData) {
-      for (const prod of productsData) {
-        const p = prod as any
-        const key = `${p.id}_${loc.id}`
-        const sl = stockMap.get(key)
-
-        const qty = sl ? Number(sl.quantity || 0) : 0
-        const minStock = sl ? Number(sl.min_stock || 10) : 10
-        const criticalStock = Math.max(1, Math.round(minStock * 0.3))
-        const averageCost = sl ? Number(sl.average_cost || 0) : Number(p.cost_price || 0)
-        const health = this.calculateStockHealth(qty, minStock, criticalStock)
-
-        list.push({
-          id: sl?.id || `stock-virtual-${p.id}-${loc.id}`,
-          productId: p.id,
-          productName: p.name || 'Producto',
-          sku: p.sku || 'SKU',
-          barcode: p.barcode || '',
-          category: p.categories?.name || 'General',
-          brand: p.brands?.name || 'Genérico',
-          unitOfMeasure: p.unit_of_measure || 'UND',
-          imageUrl: p.primary_image_url || undefined,
-          locationId: loc.id,
-          locationName: loc.name,
-          locationCode: loc.code,
-          currentStock: qty,
-          minStock,
-          criticalStock,
-          reorderPoint: minStock,
-          averageCost,
-          totalValueAtCost: qty * averageCost,
-          stockHealth: health,
-          lastMovementAt: sl?.last_movement_at,
-        })
-      }
-    }
-
-    // 5. Filtros en memoria
-    if (params.query && params.query.trim() !== '') {
-      const q = params.query.toLowerCase().trim()
-      list = list.filter(
-        (item) =>
-          item.productName.toLowerCase().includes(q) ||
-          item.sku.toLowerCase().includes(q) ||
-          (item.barcode && item.barcode.toLowerCase().includes(q))
-      )
-    }
-
-    if (params.category && params.category !== 'ALL') {
-      list = list.filter((item) => item.category === params.category)
-    }
-
-    if (params.brand && params.brand !== 'ALL') {
-      list = list.filter((item) => item.brand === params.brand)
-    }
-
-    const activeTab = params.tab && params.tab !== 'ALL' ? params.tab : params.stockHealth
-    if (activeTab && activeTab !== 'ALL') {
-      list = list.filter((item) => item.stockHealth === activeTab)
-    }
-
-    if (params.hasStock === 'WITH_STOCK') {
-      list = list.filter((item) => item.currentStock > 0)
-    } else if (params.hasStock === 'ZERO_STOCK') {
-      list = list.filter((item) => item.currentStock === 0)
-    }
-
-    // 6. Ordenamiento
-    const sortField = params.sortField || 'productName'
-    const sortDir = params.sortDirection === 'desc' ? -1 : 1
-
-    list.sort((a, b) => {
-      let valA: any = a[sortField as keyof InventoryStockLevel] ?? ''
-      let valB: any = b[sortField as keyof InventoryStockLevel] ?? ''
-
-      if (typeof valA === 'string') {
-        return valA.localeCompare(valB) * sortDir
-      }
-      return (valA - valB) * sortDir
-    })
-
-    const total = list.length
-    const page = params.page || 1
-    const pageSize = params.pageSize || 10
-    const start = (page - 1) * pageSize
-    const paginated = list.slice(start, start + pageSize)
-
-    return { data: paginated, total }
+    const pageSize = Math.max(1, params.pageSize || 10)
+    const page = Math.max(1, params.page || 1)
+    const { rows, total } = await this.callStockPage(params, pageSize, (page - 1) * pageSize)
+    return { data: rows.map((r) => this.mapStockRow(r)), total }
   }
 
   /**
-   * Obtiene inventario consolidado por producto a través de todas las bodegas desde PostgreSQL
+   * Todas las existencias que cumplen los filtros (por bloques de 1000). Solo para procesos
+   * internos que necesitan la lista completa de una bodega (traslados, conteo físico).
+   */
+  public async getAllStockLevelsByLocation(
+    params: InventoryFilterParams & { productIds?: string[] }
+  ): Promise<InventoryStockLevel[]> {
+    const { data, error } = await fetchAllRows(async (from, to) => {
+      const res = await this.callStockPage(params, to - from + 1, from)
+      return { data: res.rows, error: res.error }
+    })
+    if (error) console.error('Error al consultar existencias completas:', error)
+    return data.map((r) => this.mapStockRow(r))
+  }
+
+  private async callStockPage(
+    params: InventoryFilterParams & { productIds?: string[] },
+    limit: number,
+    offset: number
+  ): Promise<{ rows: any[]; total: number; error: any }> {
+    const activeTab = params.tab && params.tab !== 'ALL' ? params.tab : params.stockHealth
+    const args = {
+      p_location_id: params.locationId && params.locationId !== 'ALL' ? params.locationId : null,
+      p_query: params.query?.trim() || null,
+      p_category: params.category && params.category !== 'ALL' ? params.category : null,
+      p_brand: params.brand && params.brand !== 'ALL' ? params.brand : null,
+      p_health: activeTab && activeTab !== 'ALL' ? activeTab : null,
+      p_has_stock: params.hasStock && params.hasStock !== 'ALL' ? params.hasStock : null,
+      p_product_ids: params.productIds && params.productIds.length > 0 ? params.productIds : null,
+      p_sort_field: params.sortField || 'productName',
+      p_sort_dir: params.sortDirection === 'desc' ? 'desc' : 'asc',
+    }
+    const { data, error } = await supabaseClient.rpc('fn_inventory_stock_page', { ...args, p_limit: limit, p_offset: offset })
+    if (error) {
+      console.error('Error al consultar existencias por bodega:', error)
+      return { rows: [], total: 0, error }
+    }
+    const rows = (data as any[]) || []
+    if (rows.length > 0) return { rows, total: Number(rows[0].total_count || 0), error: null }
+    // Página fuera de rango: pedir solo el total.
+    if (offset === 0) return { rows, total: 0, error: null }
+    const { data: first } = await supabaseClient.rpc('fn_inventory_stock_page', { ...args, p_limit: 1, p_offset: 0 })
+    return { rows, total: Number((first as any[])?.[0]?.total_count || 0), error: null }
+  }
+
+  private mapStockRow(r: any): InventoryStockLevel {
+    const minStock = Number(r.min_stock || 0)
+    return {
+      id: r.stock_id || `stock-virtual-${r.product_id}-${r.location_id}`,
+      productId: r.product_id,
+      productName: r.product_name,
+      sku: r.sku,
+      barcode: r.barcode || '',
+      category: r.category_name,
+      brand: r.brand_name,
+      unitOfMeasure: r.unit_of_measure || 'UND',
+      imageUrl: r.primary_image_url || undefined,
+      locationId: r.location_id,
+      locationName: r.location_name,
+      locationCode: r.location_code,
+      currentStock: Number(r.current_stock || 0),
+      minStock,
+      criticalStock: Number(r.critical_stock || 0),
+      reorderPoint: minStock,
+      averageCost: Number(r.average_cost || 0),
+      totalValueAtCost: Number(r.total_value_at_cost || 0),
+      stockHealth: r.stock_health as StockHealthStatus,
+      lastMovementAt: r.last_movement_at || undefined,
+    }
+  }
+
+  /**
+   * Inventario consolidado por producto (suma de bodegas activas), paginado en PostgreSQL
+   * (fn_inventory_consolidated_page, migración 098).
    */
   public async getConsolidatedStock(
     params: InventoryFilterParams
   ): Promise<{ data: ConsolidatedProductStock[]; total: number }> {
-    // 1. Obtener productos activos
-    const { data: productsData } = await fetchAllRows((from, to) => supabaseClient
-      .from('products')
-      .select(`
-        id,
-        sku,
-        barcode,
-        name,
-        unit_of_measure,
-        cost_price,
-        primary_image_url,
-        categories ( name ),
-        brands ( name )
-      `)
-      .eq('is_active', true)
-      .order('name', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to))
-
-    if (!productsData || productsData.length === 0) {
+    const pageSize = Math.max(1, params.pageSize || 10)
+    const page = Math.max(1, params.page || 1)
+    const activeTab = params.tab && params.tab !== 'ALL' ? params.tab : params.stockHealth
+    const args = {
+      p_location_id: params.locationId && params.locationId !== 'ALL' ? params.locationId : null,
+      p_query: params.query?.trim() || null,
+      p_category: params.category && params.category !== 'ALL' ? params.category : null,
+      p_brand: params.brand && params.brand !== 'ALL' ? params.brand : null,
+      p_health: activeTab && activeTab !== 'ALL' ? activeTab : null,
+      p_has_stock: params.hasStock && params.hasStock !== 'ALL' ? params.hasStock : null,
+      p_sort_field: params.sortField || 'productName',
+      p_sort_dir: params.sortDirection === 'desc' ? 'desc' : 'asc',
+    }
+    const { data, error } = await supabaseClient.rpc('fn_inventory_consolidated_page', {
+      ...args,
+      p_limit: pageSize,
+      p_offset: (page - 1) * pageSize,
+    })
+    if (error) {
+      console.error('Error al consultar inventario consolidado:', error)
       return { data: [], total: 0 }
     }
-
-    // 2. Obtener bodegas activas
-    const { data: locationsData } = await supabaseClient
-      .from('locations')
-      .select('id, code, name')
-      .eq('status', 'ACTIVE')
-
-    const activeLocations = locationsData || []
-
-    // 3. Obtener niveles de stock reales
-    const { data: stockLevelsData } = await fetchAllRows((from, to) => supabaseClient
-      .from('stock_levels')
-      .select('*')
-      .order('id', { ascending: true })
-      .range(from, to))
-
-    const stockMap = new Map<string, any>()
-    if (stockLevelsData) {
-      for (const sl of stockLevelsData) {
-        stockMap.set(`${sl.product_id}_${sl.location_id}`, sl)
-      }
+    const rows = (data as any[]) || []
+    let total = rows.length > 0 ? Number(rows[0].total_count || 0) : 0
+    if (rows.length === 0 && page > 1) {
+      const { data: first } = await supabaseClient.rpc('fn_inventory_consolidated_page', { ...args, p_limit: 1, p_offset: 0 })
+      total = Number((first as any[])?.[0]?.total_count || 0)
     }
 
-    let consolidatedList: ConsolidatedProductStock[] = []
-
-    for (const prod of productsData) {
-      const p = prod as any
-      let totalStock = 0
-      let totalValueAtCost = 0
-      let minStockConsolidated = 0
-      let criticalStockConsolidated = 0
-      let lastMovementAt: string | undefined = undefined
-
-      const locationBreakdown: LocationStockBreakdown[] = activeLocations.map((loc) => {
-        const sl = stockMap.get(`${p.id}_${loc.id}`)
-        const stock = sl ? Number(sl.quantity || 0) : 0
-        const minStock = sl ? Number(sl.min_stock || 10) : 10
-        const criticalStock = Math.max(1, Math.round(minStock * 0.3))
-        const averageCost = sl ? Number(sl.average_cost || 0) : Number(p.cost_price || 0)
-        const health = this.calculateStockHealth(stock, minStock, criticalStock)
-        const valueAtCost = stock * averageCost
-
-        totalStock += stock
-        totalValueAtCost += valueAtCost
-        minStockConsolidated += minStock
-        criticalStockConsolidated += criticalStock
-
-        if (sl?.last_movement_at && (!lastMovementAt || new Date(sl.last_movement_at) > new Date(lastMovementAt))) {
-          lastMovementAt = sl.last_movement_at
-        }
-
-        return {
-          locationId: loc.id,
-          locationName: loc.name,
-          locationCode: loc.code,
-          stock,
-          minStock,
-          criticalStock,
-          health,
-          averageCost,
-          valueAtCost,
-          lastMovementAt: sl?.last_movement_at,
-        }
-      })
-
-      const averageCost = totalStock > 0 ? totalValueAtCost / totalStock : Number(p.cost_price || 0)
-      const overallHealth = this.calculateStockHealth(
-        totalStock,
-        minStockConsolidated,
-        criticalStockConsolidated
-      )
-
-      consolidatedList.push({
-        productId: p.id,
-        productName: p.name || 'Producto',
-        sku: p.sku || 'SKU',
-        barcode: p.barcode || '',
-        category: p.categories?.name || 'General',
-        brand: p.brands?.name || 'Genérico',
-        unitOfMeasure: p.unit_of_measure || 'UND',
-        imageUrl: p.primary_image_url || undefined,
-        totalStock,
-        totalValueAtCost,
-        averageCost,
-        overallHealth,
-        minStockConsolidated,
-        criticalStockConsolidated,
-        locationsCount: activeLocations.length,
-        locationBreakdown,
-        lastMovementAt,
-      })
+    return {
+      data: rows.map((r) => ({
+        productId: r.product_id,
+        productName: r.product_name,
+        sku: r.sku,
+        barcode: r.barcode || '',
+        category: r.category_name,
+        brand: r.brand_name,
+        unitOfMeasure: r.unit_of_measure || 'UND',
+        imageUrl: r.primary_image_url || undefined,
+        totalStock: Number(r.total_stock || 0),
+        totalValueAtCost: Number(r.total_value_at_cost || 0),
+        averageCost: Number(r.average_cost || 0),
+        overallHealth: r.overall_health as StockHealthStatus,
+        minStockConsolidated: Number(r.min_stock_consolidated || 0),
+        criticalStockConsolidated: Number(r.critical_stock_consolidated || 0),
+        locationsCount: Number(r.locations_count || 0),
+        locationBreakdown: ((r.location_breakdown as any[]) || []).map((l) => ({
+          locationId: l.locationId,
+          locationName: l.locationName,
+          locationCode: l.locationCode,
+          stock: Number(l.stock || 0),
+          minStock: Number(l.minStock || 0),
+          criticalStock: Number(l.criticalStock || 0),
+          health: l.health as StockHealthStatus,
+          averageCost: Number(l.averageCost || 0),
+          valueAtCost: Number(l.valueAtCost || 0),
+          lastMovementAt: l.lastMovementAt || undefined,
+        })),
+        lastMovementAt: r.last_movement_at || undefined,
+      })),
+      total,
     }
-
-    // 4. Filtros
-    if (params.query && params.query.trim() !== '') {
-      const q = params.query.toLowerCase().trim()
-      consolidatedList = consolidatedList.filter(
-        (c) =>
-          c.productName.toLowerCase().includes(q) ||
-          c.sku.toLowerCase().includes(q) ||
-          (c.barcode && c.barcode.toLowerCase().includes(q))
-      )
-    }
-
-    if (params.locationId && params.locationId !== 'ALL') {
-      consolidatedList = consolidatedList.filter((c) =>
-        c.locationBreakdown.some((l) => l.locationId === params.locationId && l.stock > 0)
-      )
-    }
-
-    if (params.category && params.category !== 'ALL') {
-      consolidatedList = consolidatedList.filter((c) => c.category === params.category)
-    }
-
-    if (params.brand && params.brand !== 'ALL') {
-      consolidatedList = consolidatedList.filter((c) => c.brand === params.brand)
-    }
-
-    const activeTab = params.tab && params.tab !== 'ALL' ? params.tab : params.stockHealth
-    if (activeTab && activeTab !== 'ALL') {
-      consolidatedList = consolidatedList.filter((c) => c.overallHealth === activeTab)
-    }
-
-    if (params.hasStock === 'WITH_STOCK') {
-      consolidatedList = consolidatedList.filter((c) => c.totalStock > 0)
-    } else if (params.hasStock === 'ZERO_STOCK') {
-      consolidatedList = consolidatedList.filter((c) => c.totalStock === 0)
-    }
-
-    // 5. Ordenamiento
-    const sortField = params.sortField || 'productName'
-    const sortDir = params.sortDirection === 'desc' ? -1 : 1
-
-    consolidatedList.sort((a, b) => {
-      let valA: any = a[sortField as keyof ConsolidatedProductStock] ?? ''
-      let valB: any = b[sortField as keyof ConsolidatedProductStock] ?? ''
-
-      if (typeof valA === 'string') {
-        return valA.localeCompare(valB) * sortDir
-      }
-      return (valA - valB) * sortDir
-    })
-
-    const total = consolidatedList.length
-    const page = params.page || 1
-    const pageSize = params.pageSize || 10
-    const start = (page - 1) * pageSize
-    const paginated = consolidatedList.slice(start, start + pageSize)
-
-    return { data: paginated, total }
   }
 
   /**

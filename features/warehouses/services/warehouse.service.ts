@@ -239,23 +239,29 @@ export class WarehouseService {
     return activated
   }
 
-  async getWarehouseInventory(
+  /**
+   * Una página del inventario de la bodega (paginado en la base de datos) y el total de
+   * productos que cumplen los filtros. Sin permiso de costos, el costo sale en 0.
+   */
+  async getWarehouseInventoryPage(
     locationId: string,
-    filters?: { query?: string; status?: string; category?: string },
+    filters: {
+      query?: string
+      status?: string
+      category?: string
+      sortField?: string
+      sortDirection?: 'asc' | 'desc'
+      page?: number
+      pageSize?: number
+    } = {},
     userRole?: string
-  ): Promise<WarehouseInventoryItem[]> {
-    const items = await warehouseRepository.findInventoryByLocationId(locationId, filters)
-    const canSeeCost = this.hasCostPermission(userRole)
-
-    if (!canSeeCost) {
-      return items.map((i) => ({
-        ...i,
-        averageCost: 0,
-        totalValueAtCost: 0,
-      }))
+  ): Promise<{ data: WarehouseInventoryItem[]; total: number }> {
+    const result = await warehouseRepository.findInventoryPage(locationId, filters)
+    if (this.hasCostPermission(userRole)) return result
+    return {
+      total: result.total,
+      data: result.data.map((i) => ({ ...i, averageCost: 0, totalValueAtCost: 0 })),
     }
-
-    return items
   }
 
   async adjustStock(

@@ -1,16 +1,20 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { AppIcon } from '@/components/ui/Icon'
 import { WarehouseInventoryItem, LocationWithMetrics } from '../../../types'
 import { WarehousePermissions } from '../../../hooks/useWarehousePermissions'
 import { WarehouseEmptyState } from '../../WarehouseEmptyState'
 import { SelectField } from '@/components/ui/SelectField'
+import { TablePagination } from '@/components/ui/TablePagination'
 import { formatDateTimeCO } from '@/lib/utils'
+import { warehouseService } from '../../../services/warehouse.service'
+import { categoryService } from '@/features/categories/services/category.service'
 
 interface WarehouseInventoryTabProps {
   warehouse: LocationWithMetrics
-  inventory: WarehouseInventoryItem[]
+  /** Cambia después de un ajuste o traslado para volver a consultar la página actual. */
+  refreshKey: number
   permissions: WarehousePermissions
   canReadCost: boolean
   onAdjustStock: (item: WarehouseInventoryItem | null) => void
@@ -18,9 +22,13 @@ interface WarehouseInventoryTabProps {
   onViewKardex: (productId: string) => void
 }
 
+/**
+ * Inventario de la bodega paginado en la base de datos: solo se trae la página visible
+ * y se muestra el total de productos que cumplen los filtros.
+ */
 export function WarehouseInventoryTab({
   warehouse,
-  inventory,
+  refreshKey,
   permissions,
   canReadCost,
   onAdjustStock,
@@ -28,22 +36,65 @@ export function WarehouseInventoryTab({
   onViewKardex,
 }: WarehouseInventoryTabProps) {
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  const [items, setItems] = useState<WarehouseInventoryItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const [categories, setCategories] = useState<string[]>([])
 
-  const categories = Array.from(new Set(inventory.map((i) => i.category)))
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 300)
+    return () => clearTimeout(t)
+  }, [query])
 
-  const filtered = inventory.filter((item) => {
-    const matchQuery =
-      item.productName.toLowerCase().includes(query.toLowerCase()) ||
-      item.sku.toLowerCase().includes(query.toLowerCase()) ||
-      item.barcode.includes(query)
-    const matchCategory =
-      categoryFilter === 'ALL' || item.category.toLowerCase() === categoryFilter.toLowerCase()
-    const matchStatus = statusFilter === 'ALL' || item.status === statusFilter
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedQuery, categoryFilter, statusFilter, pageSize])
 
-    return matchQuery && matchCategory && matchStatus
-  })
+  useEffect(() => {
+    let active = true
+    categoryService
+      .listCategories({ status: 'ACTIVE', sortBy: 'SORT_ORDER_ASC' })
+      .then(({ data }) => {
+        if (active) setCategories(data.map((c) => c.name))
+      })
+      .catch((err) => console.error('Error cargando categorías:', err))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    setIsLoading(true)
+    warehouseService
+      .getWarehouseInventoryPage(warehouse.id, {
+        query: debouncedQuery,
+        category: categoryFilter,
+        status: statusFilter,
+        page,
+        pageSize,
+      })
+      .then((res) => {
+        if (!active) return
+        setItems(res.data)
+        setTotal(res.total)
+      })
+      .catch((err) => console.error('Error cargando inventario de la bodega:', err))
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [warehouse.id, debouncedQuery, categoryFilter, statusFilter, page, pageSize, refreshKey])
+
+  const hasFilters = Boolean(debouncedQuery) || categoryFilter !== 'ALL' || statusFilter !== 'ALL'
+  const filtered = items
 
   return (
     <div className="warehouse-inventory-tab page-enter">
@@ -96,7 +147,7 @@ export function WarehouseInventoryTab({
             type="button"
             className="primary-button compact export"
             onClick={() => onAdjustStock(null)}
-            disabled={inventory.length === 0}
+            disabled={!hasFilters && total === 0 && !isLoading}
             title="Realizar ajuste de existencias mediante Kardex"
           >
             <AppIcon name="plus" size={15} />
@@ -105,11 +156,16 @@ export function WarehouseInventoryTab({
         )}
       </div>
 
-      {filtered.length === 0 ? (
+      {isLoading && filtered.length === 0 ? (
+        <div className="drawer-empty" style={{ minHeight: 160 }}>
+          <p>Cargando inventario…</p>
+        </div>
+      ) : filtered.length === 0 ? (
         <WarehouseEmptyState
           type="NO_FILTER_RESULTS"
           onAction={() => {
             setQuery('')
+            setDebouncedQuery('')
             setCategoryFilter('ALL')
             setStatusFilter('ALL')
           }}
@@ -235,6 +291,14 @@ export function WarehouseInventoryTab({
               </tbody>
             </table>
           </div>
+          <TablePagination
+            page={page}
+            pageSize={pageSize}
+            totalRecords={total}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            recordLabel="productos"
+          />
         </div>
       )}
     </div>

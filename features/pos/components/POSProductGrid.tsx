@@ -7,6 +7,13 @@ import { POSProductCard } from './POSProductCard'
 
 interface POSProductGridProps {
   products: POSProduct[]
+  /** Total de productos que coinciden con la búsqueda (en la base de datos). */
+  totalProducts?: number
+  /** Texto de búsqueda al que corresponden `products`. */
+  resultsQuery?: string
+  hasMore?: boolean
+  onLoadMore?: () => void
+  loadingMore?: boolean
   loading: boolean
   searchQuery: string
   onSearchChange: (q: string) => void
@@ -21,6 +28,11 @@ interface POSProductGridProps {
 
 export function POSProductGrid({
   products,
+  totalProducts,
+  resultsQuery,
+  hasMore = false,
+  onLoadMore,
+  loadingMore = false,
   loading,
   searchQuery,
   onSearchChange,
@@ -49,7 +61,7 @@ export function POSProductGrid({
       if (exactMatch) {
         handleProductAdd(exactMatch)
         onSearchChange('')
-      } else if (products.length === 1) {
+      } else if (products.length === 1 && (resultsQuery === undefined || resultsQuery === searchQuery.trim())) {
         handleProductAdd(products[0])
         onSearchChange('')
       } else {
@@ -279,6 +291,30 @@ export function POSProductGrid({
                 onSelect={() => handleProductAdd(product)}
               />
             ))}
+          </div>
+        )}
+
+        {!loading && products.length > 0 && typeof totalProducts === 'number' && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 8,
+              padding: '16px 0 4px',
+              fontSize: 12,
+              color: 'var(--muted)',
+            }}
+          >
+            <span>
+              Mostrando <b>{products.length.toLocaleString('es-CO')}</b> de{' '}
+              <b>{totalProducts.toLocaleString('es-CO')}</b> productos
+            </span>
+            {hasMore && onLoadMore && (
+              <button type="button" className="outline-button compact" onClick={onLoadMore} disabled={loadingMore}>
+                {loadingMore ? 'Cargando…' : 'Cargar más productos'}
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -9,7 +9,10 @@ import { formatDateTimeCO } from '@/lib/utils'
 
 interface WarehouseOverviewTabProps {
   warehouse: LocationWithMetrics
-  inventory: WarehouseInventoryItem[]
+  /** Primeros productos que requieren atención (bajo, crítico o agotado), de menor a mayor existencia. */
+  lowStockItems: WarehouseInventoryItem[]
+  /** Total de productos activos en la bodega. */
+  totalProducts: number
   transfers: WarehouseTransfer[]
   movements: WarehouseMovement[]
   canReadCost: boolean
@@ -33,7 +36,8 @@ const formatCOP = (val: number, compact = false) => {
 
 export function WarehouseOverviewTab({
   warehouse,
-  inventory,
+  lowStockItems,
+  totalProducts,
   transfers,
   movements,
   canReadCost,
@@ -69,36 +73,10 @@ export function WarehouseOverviewTab({
     })
   }, [warehouse.id])
 
-  const lowStockItems = inventory.filter(
-    (i) => i.status === 'LOW_STOCK' || i.status === 'CRITICAL' || i.status === 'OUT_OF_STOCK'
-  )
-
   const topSelling = analytics.topSelling
 
-  // Distribución de categorías: cálculo dinámico real a partir del inventario cargado o analytics
-  const categoriesDistribution = React.useMemo(() => {
-    if (analytics.categoriesDistribution && analytics.categoriesDistribution.length > 0) {
-      return analytics.categoriesDistribution
-    }
-    const catMap: Record<string, number> = {}
-    let totalVal = 0
-    for (const item of inventory) {
-      const cat = item.category || 'General'
-      const val = item.totalValueAtCost || 0
-      catMap[cat] = (catMap[cat] || 0) + val
-      totalVal += val
-    }
-    return Object.entries(catMap)
-      .map(([name, val]) => ({
-        name,
-        pct: totalVal > 0 ? `${Math.round((val / totalVal) * 100)}%` : '0%',
-        value: formatCOP(val, true),
-        rawVal: val,
-      }))
-      .sort((a, b) => b.rawVal - a.rawVal)
-      .slice(0, 6)
-      .map(({ name, pct, value }) => ({ name, pct, value }))
-  }, [analytics.categoriesDistribution, inventory])
+  // Distribución de categorías calculada en la base de datos (stock_levels de la bodega)
+  const categoriesDistribution = analytics.categoriesDistribution
 
   // Desempeño semanal real de los últimos 7 días desde public.sales
   const weeklyData =
@@ -157,8 +135,7 @@ export function WarehouseOverviewTab({
   const donutCircumference = 2 * Math.PI * donutRadius
   let accumulatedPercent = 0
 
-  const totalActiveLines =
-    inventory.length > 0 ? inventory.length : warehouse.productsCount || 42
+  const totalActiveLines = totalProducts || warehouse.productsCount || 0
 
   return (
     <div className="overview-tab-grid page-enter">

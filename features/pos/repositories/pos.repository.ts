@@ -1,6 +1,5 @@
 import { supabaseClient } from '@/lib/supabase/client'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
-import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import {
   POSProduct,
   POSCustomer,
@@ -97,101 +96,109 @@ export class POSRepository {
   }
 
   /**
-   * Obtiene productos seguros para POS (sin costos ni proveedores) filtrados por bodega real
+   * Busca productos activos para el POS en la base de datos (nombre, SKU o código de barras,
+   * categoría o ids exactos) y devuelve solo la página pedida, con su existencia disponible en
+   * la bodega y el total de productos que coinciden.
    */
-  async getProductsForLocation(
+  async searchProductsForLocation(
     locationId: string,
-    query?: string,
-    category?: string
-  ): Promise<POSProduct[]> {
-    // 1. Obtener productos activos desde public.products
-    const { data: rawProducts, error: prodErr } = await fetchAllRows((from, to) => {
-      let prodQuery = supabaseClient
-        .from('products')
-        .select(`
-          id,
-          sku,
-          barcode,
-          name,
-          unit_of_measure,
-          public_sale_price,
-          wholesale_price,
-          primary_image_url,
-          is_active,
-          tax_rate_percent,
-          is_tax_exempt,
-          categories ( name )
-        `)
-        .eq('is_active', true)
+    options: { query?: string; category?: string; productIds?: string[]; page?: number; pageSize?: number } = {}
+  ): Promise<{ products: POSProduct[]; total: number }> {
+    const pageSize = Math.max(1, Math.min(options.pageSize || 60, 1000))
+    const page = Math.max(1, options.page || 1)
+    const byCategory = Boolean(options.category && options.category !== 'ALL')
 
-      if (category && category !== 'ALL') {
-        prodQuery = prodQuery.ilike('categories.name', category)
-      }
+    let prodQuery = supabaseClient
+      .from('products')
+      .select(
+        `
+        id,
+        sku,
+        barcode,
+        name,
+        unit_of_measure,
+        public_sale_price,
+        wholesale_price,
+        primary_image_url,
+        is_active,
+        tax_rate_percent,
+        is_tax_exempt,
+        ${byCategory ? 'categories!inner ( name )' : 'categories ( name )'}
+      `,
+        { count: 'exact' }
+      )
+      .eq('is_active', true)
 
-      return prodQuery.order('id', { ascending: true }).range(from, to)
-    })
-    if (prodErr || !rawProducts) {
-      console.error('Error al consultar productos para POS:', prodErr)
-      return []
-    }
+    if (byCategory) prodQuery = prodQuery.ilike('categories.name', options.category as string)
+    if (options.productIds) prodQuery = prodQuery.in('id', options.productIds.length > 0 ? options.productIds : ['00000000-0000-0000-0000-000000000000'])
 
-    // 2. Obtener niveles de stock reales para esta bodega
-    const { data: rawStock, error: stockErr } = await fetchAllRows((from, to) => supabaseClient
-      .from('stock_levels')
-      .select('product_id, quantity, reserved_quantity')
-      .eq('location_id', locationId)
+    const q = options.query?.trim().replace(/[%_,()]/g, '')
+    if (q) prodQuery = prodQuery.or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
+
+    const { data: rawProducts, error: prodErr, count } = await prodQuery
+      .order('name', { ascending: true })
       .order('id', { ascending: true })
-      .range(from, to))
+      .range((page - 1) * pageSize, page * pageSize - 1)
 
-    if (stockErr) {
-      console.error('Error al consultar stock_levels para POS:', stockErr)
+    if (prodErr || !rawProducts) {
+      // Página fuera de rango (PostgREST responde 416) u otro error: sin productos.
+      if (prodErr && (prodErr as any).code !== 'PGRST103') console.error('Error al consultar productos para POS:', prodErr)
+      return { products: [], total: count ?? 0 }
     }
 
+    // Existencias de la bodega solo para los productos de esta página
+    const ids = (rawProducts as any[]).map((p) => p.id)
     const stockMap = new Map<string, number>()
-    if (rawStock) {
-      for (const s of rawStock) {
-        const available = Math.max(0, Number(s.quantity || 0) - Number(s.reserved_quantity || 0))
-        stockMap.set(s.product_id, available)
+    if (ids.length > 0) {
+      const { data: rawStock, error: stockErr } = await supabaseClient
+        .from('stock_levels')
+        .select('product_id, quantity, reserved_quantity')
+        .eq('location_id', locationId)
+        .in('product_id', ids)
+      if (stockErr) console.error('Error al consultar stock_levels para POS:', stockErr)
+      for (const sl of rawStock || []) {
+        const available = Math.max(0, Number(sl.quantity || 0) - Number(sl.reserved_quantity || 0))
+        stockMap.set(sl.product_id, available)
       }
     }
 
-    const q = query ? query.toLowerCase().trim() : ''
+    const products = (rawProducts as any[]).map((p) => {
+      const taxRate = p.is_tax_exempt ? 0 : Number(p.tax_rate_percent || 19)
+      const sanitized: POSProduct = {
+        id: p.id,
+        name: p.name,
+        sku: p.sku,
+        barcode: p.barcode || '',
+        category: p.categories?.name || 'General',
+        unitOfMeasure: p.unit_of_measure || 'UND',
+        imageUrl: p.primary_image_url || '',
+        normalPrice: Number(p.public_sale_price || 0),
+        wholesalePrice: p.wholesale_price ? Number(p.wholesale_price) : undefined,
+        availableStock: stockMap.get(p.id) || 0,
+        vatRatePercent: taxRate,
+        isExempt: Boolean(p.is_tax_exempt || taxRate === 0),
+        status: p.is_active ? 'ACTIVE' : 'INACTIVE',
+      }
+      return sanitized
+    })
 
-    const filtered = (rawProducts as any[])
-      .filter((p) => {
-        if (q) {
-          const matchName = p.name?.toLowerCase().includes(q)
-          const matchSku = p.sku?.toLowerCase().includes(q)
-          const matchBarcode = p.barcode ? p.barcode.toLowerCase().includes(q) : false
-          if (!matchName && !matchSku && !matchBarcode) return false
-        }
-        return true
-      })
-      .map((p) => {
-        const availableStock = stockMap.get(p.id) || 0
-        const taxRate = p.is_tax_exempt ? 0 : Number(p.tax_rate_percent || 19)
-        const isExempt = Boolean(p.is_tax_exempt || taxRate === 0)
-
-        const sanitized: POSProduct = {
-          id: p.id,
-          name: p.name,
-          sku: p.sku,
-          barcode: p.barcode || '',
-          category: p.categories?.name || 'General',
-          unitOfMeasure: p.unit_of_measure || 'UND',
-          imageUrl: p.primary_image_url || '',
-          normalPrice: Number(p.public_sale_price || 0),
-          wholesalePrice: p.wholesale_price ? Number(p.wholesale_price) : undefined,
-          availableStock,
-          vatRatePercent: taxRate,
-          isExempt,
-          status: p.is_active ? 'ACTIVE' : 'INACTIVE',
-        }
-        return sanitized
-      })
-
-    return filtered
+    return { products, total: count ?? products.length }
   }
+
+  /**
+   * Todos los productos que coinciden (por bloques). Solo para procesos que de verdad necesitan
+   * la lista completa; la pantalla del POS usa searchProductsForLocation por páginas.
+   */
+  async getProductsForLocation(locationId: string, query?: string, category?: string): Promise<POSProduct[]> {
+    const all: POSProduct[] = []
+    for (let page = 1; page <= 500; page++) {
+      const { products } = await this.searchProductsForLocation(locationId, { query, category, page, pageSize: 1000 })
+      all.push(...products)
+      if (products.length < 1000) break
+    }
+    return all
+  }
+
 
   /**
    * Búsqueda por código de barras o SKU exacto para lector óptico

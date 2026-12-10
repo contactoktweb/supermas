@@ -669,26 +669,38 @@ export class TaxRepository {
     const configRate = Number(taxRate?.percentage) || 0
     const isExempt = taxRate?.type === 'EXCLUIDO' || taxRate?.code === 'EXENTO'
 
-    const { data: prods, error } = await fetchAllRows((from, to) => {
-      let prodQuery = client.from('products').select(`
+    // Filtro, búsqueda y paginación en la base de datos: solo viaja la página visible.
+    const page = Math.max(1, filters?.page || 1)
+    const pageSize = Math.max(1, filters?.pageSize || 10)
+    let prodQuery = client.from('products').select(
+      `
         id, sku, barcode, name, public_sale_price, wholesale_price,
         unit_of_measure, is_active, tax_rate_percent, is_tax_exempt,
         categories(name), brands(name)
-      `)
+      `,
+      { count: 'exact' }
+    )
 
-      if (companyId) prodQuery = prodQuery.eq('company_id', companyId)
+    if (companyId) prodQuery = prodQuery.eq('company_id', companyId)
 
-      if (isExempt) {
-        prodQuery = prodQuery.or('is_tax_exempt.eq.true,tax_rate_percent.eq.0')
-      } else {
-        prodQuery = prodQuery.eq('tax_rate_percent', configRate)
-      }
+    if (isExempt) {
+      prodQuery = prodQuery.or('is_tax_exempt.eq.true,tax_rate_percent.eq.0')
+    } else {
+      prodQuery = prodQuery.eq('tax_rate_percent', configRate)
+    }
 
-      return prodQuery.order('id', { ascending: true }).range(from, to)
-    })
+    const q = filters?.query?.trim().replace(/[%_,()]/g, '')
+    if (q) {
+      prodQuery = prodQuery.or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
+    }
+
+    const { data: prods, error, count } = await prodQuery
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range((page - 1) * pageSize, page * pageSize - 1)
     if (error || !prods) return { data: [], total: 0 }
 
-    let list = prods.map((p: any) => ({
+    const list = prods.map((p: any) => ({
       id: p.id,
       sku: p.sku,
       barcode: p.barcode || '',
@@ -706,25 +718,9 @@ export class TaxRepository {
       totalStock: 0,
     }))
 
-    if (filters?.query) {
-      const q = filters.query.toLowerCase().trim()
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q) ||
-          p.barcode.toLowerCase().includes(q)
-      )
-    }
-
-    const total = list.length
-    const page = filters?.page || 1
-    const pageSize = filters?.pageSize || 10
-    const startIdx = (page - 1) * pageSize
-    const paginated = list.slice(startIdx, startIdx + pageSize)
-
     return {
-      data: paginated,
-      total,
+      data: list,
+      total: count ?? list.length,
     }
   }
 

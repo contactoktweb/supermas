@@ -8,7 +8,6 @@ import { salesCalculationService } from '../services/sales-calculation.service'
 import { MAX_SALE_DISCOUNT_PERCENT } from '../schemas/sales.schema'
 import { CreateSaleDTO, CreateSaleItemDTO, PaymentMethod } from '../types'
 import { supabaseClient } from '@/lib/supabase/client'
-import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 import { SelectField } from '@/components/ui/SelectField'
 import { displayLabel, ID_DOCUMENT_LABELS, PAYMENT_METHOD_LABELS } from '@/lib/labels/display-labels'
 import { WithholdingSelector } from '@/features/withholdings/components/WithholdingSelector'
@@ -112,80 +111,85 @@ export function NewSaleDrawer({
   const [allStockLevels, setAllStockLevels] = useState<any[]>([])
   const [loadingCatalog, setLoadingCatalog] = useState(false)
 
-  // Load active customers and products when drawer opens
+  // Clientes y productos se buscan en la base de datos mientras se escribe (no se carga todo el
+  // catálogo). allCustomers / allProducts guardan los ya vistos (resultados y carrito).
+  const mapCustomerRow = (c: any) => ({
+    id: c.id,
+    displayName: c.company_name || `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Cliente',
+    documentType: c.document_type || '',
+    documentNumber: c.document_number,
+    city: c.city || '',
+    phone: c.phone || '',
+    email: c.email || '',
+    creditLimit: Number(c.credit_limit || 0),
+    currentBalance: Number(c.current_balance || 0),
+    isWithholdingAgent: Boolean(c.is_withholding_agent),
+    defaultWithholdingConceptIds: Array.isArray(c.default_withholding_concept_ids) ? (c.default_withholding_concept_ids as string[]) : [],
+    priceList: 'DEFAULT',
+    status: 'ACTIVE',
+  })
+
+  // Vista previa con el precio vigente y el tratamiento de IVA del producto; el servidor recalcula al grabar.
+  const mapProductRow = (p: any) => {
+    const isExempt = Boolean(p.is_tax_exempt) || p.iva_treatment === 'EXENTO' || p.iva_treatment === 'EXCLUIDO'
+    return {
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      barcode: p.barcode || '',
+      imageUrl: '',
+      unitOfMeasure: p.unit_of_measure || 'UND',
+      status: 'ACTIVE',
+      normalPrice: Number(p.public_sale_price ?? 0),
+      wholesalePrice: p.wholesale_price ? Number(p.wholesale_price) : undefined,
+      vatRatePercent: isExempt ? 0 : Number(p.tax_rate_percent ?? 0),
+      isExempt,
+    }
+  }
+
+  const CUSTOMER_COLUMNS =
+    'id, first_name, last_name, company_name, document_type, document_number, city, phone, email, is_active, credit_limit, current_balance, is_withholding_agent, default_withholding_concept_ids'
+  const PRODUCT_COLUMNS =
+    'id, name, sku, barcode, public_sale_price, wholesale_price, unit_of_measure, is_active, tax_rate_percent, is_tax_exempt, iva_treatment'
+
+  const mergeById = <T extends { id: string }>(prev: T[], next: T[]): T[] => {
+    const map = new Map(prev.map((x) => [x.id, x]))
+    next.forEach((x) => map.set(x.id, x))
+    return Array.from(map.values())
+  }
+
+  const [customerResults, setCustomerResults] = useState<any[]>([])
+  const [initialCustomers, setInitialCustomers] = useState<any[]>([])
+  const [productResultIds, setProductResultIds] = useState<string[]>([])
+
+  // Al abrir: consumidor final y los primeros clientes activos
   useEffect(() => {
     if (!isOpen) return
     let isMounted = true
     setLoadingCatalog(true)
 
     Promise.all([
-      fetchAllRows((from, to) =>
-        supabaseClient
-          .from('customers')
-          .select('id, first_name, last_name, company_name, document_type, document_number, city, phone, email, is_active, credit_limit, current_balance, is_withholding_agent, default_withholding_concept_ids')
-          .eq('is_active', true)
-          .order('first_name', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to)
-      ),
-      fetchAllRows((from, to) =>
-        supabaseClient
-          .from('products')
-          .select('id, name, sku, barcode, public_sale_price, wholesale_price, unit_of_measure, is_active, tax_rate_percent, is_tax_exempt, iva_treatment')
-          .eq('is_active', true)
-          .order('name', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to)
-      ),
+      supabaseClient.from('customers').select(CUSTOMER_COLUMNS).eq('is_active', true).eq('document_number', '222222222222').limit(1),
+      supabaseClient
+        .from('customers')
+        .select(CUSTOMER_COLUMNS)
+        .eq('is_active', true)
+        .order('first_name', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(5),
     ])
-      .then(([custRes, prodRes]) => {
-        if (isMounted) {
-          const mappedCusts = (custRes.data || []).map((c: any) => ({
-            id: c.id,
-            displayName: c.company_name || `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Cliente',
-            documentType: c.document_type || '',
-            documentNumber: c.document_number,
-            city: c.city || '',
-            phone: c.phone || '',
-            email: c.email || '',
-            creditLimit: Number(c.credit_limit || 0),
-            currentBalance: Number(c.current_balance || 0),
-            isWithholdingAgent: Boolean(c.is_withholding_agent),
-            defaultWithholdingConceptIds: Array.isArray(c.default_withholding_concept_ids) ? (c.default_withholding_concept_ids as string[]) : [],
-            priceList: 'DEFAULT',
-            status: 'ACTIVE',
-          }))
-          setAllCustomers(mappedCusts)
-
-          // Vista previa con el precio vigente y el tratamiento de IVA del producto; el servidor recalcula al grabar.
-          const mappedProds = (prodRes.data || []).map((p: any) => {
-            const isExempt = Boolean(p.is_tax_exempt) || p.iva_treatment === 'EXENTO' || p.iva_treatment === 'EXCLUIDO'
-            return {
-              id: p.id,
-              name: p.name,
-              sku: p.sku,
-              barcode: p.barcode || '',
-              imageUrl: '',
-              unitOfMeasure: p.unit_of_measure || 'UND',
-              status: 'ACTIVE',
-              normalPrice: Number(p.public_sale_price ?? 0),
-              wholesalePrice: p.wholesale_price ? Number(p.wholesale_price) : undefined,
-              vatRatePercent: isExempt ? 0 : Number(p.tax_rate_percent ?? 0),
-              isExempt,
-            }
-          })
-          setAllProducts(mappedProds)
-
-          if (mappedCusts.length > 0) {
-            setSelectedCustomerId((prev) => {
-              if (prev && mappedCusts.some((c: any) => c.id === prev)) return prev
-              const generic = mappedCusts.find((c: any) => c.documentNumber === '222222222222') || mappedCusts[0]
-              return generic.id
-            })
-          }
+      .then(([genericRes, firstRes]) => {
+        if (!isMounted) return
+        const generic = (genericRes.data || []).map(mapCustomerRow)
+        const first = (firstRes.data || []).map(mapCustomerRow)
+        setAllCustomers((prev) => mergeById(prev, [...generic, ...first]))
+        setInitialCustomers(first)
+        const fallback = generic[0] || first[0]
+        if (fallback) {
+          setSelectedCustomerId((prev) => prev || fallback.id)
         }
       })
-      .catch((err) => console.error('Error cargando catálogo en NewSaleDrawer:', err))
+      .catch((err) => console.error('Error cargando clientes en NewSaleDrawer:', err))
       .finally(() => {
         if (isMounted) setLoadingCatalog(false)
       })
@@ -195,38 +199,102 @@ export function NewSaleDrawer({
     }
   }, [isOpen])
 
-  // Load real stock levels for selected location
+  // Búsqueda de clientes en la base de datos (nombre, razón social, documento o teléfono)
   useEffect(() => {
-    if (!isOpen || !selectedLocationId) return
+    if (!isOpen) return
+    const q = customerSearch.trim().replace(/[%_,()]/g, '')
+    if (!q) return
     let isMounted = true
-
-    async function loadStock() {
-      try {
-        const { data, error } = await fetchAllRows((from, to) => supabaseClient
-          .from('stock_levels')
-          .select('product_id, quantity, reserved_quantity, location_id')
-          .eq('location_id', selectedLocationId!)
-          .order('id', { ascending: true })
-          .range(from, to))
-
-        if (isMounted && !error && data) {
-          setAllStockLevels(
-            data.map((s: any) => ({
-              productId: s.product_id,
-              locationId: s.location_id,
-              availableUnits: Math.max(0, Number(s.quantity || 0) - Number(s.reserved_quantity || 0)),
-            }))
-          )
-        }
-      } catch (err) {
-        console.error('Error cargando existencias por bodega en NewSaleDrawer:', err)
+    const t = setTimeout(async () => {
+      const { data, error } = await supabaseClient
+        .from('customers')
+        .select(CUSTOMER_COLUMNS)
+        .eq('is_active', true)
+        .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,company_name.ilike.%${q}%,document_number.ilike.%${q}%,phone.ilike.%${q}%`)
+        .order('first_name', { ascending: true })
+        .limit(20)
+      if (!isMounted) return
+      if (error) {
+        console.error('Error buscando clientes en NewSaleDrawer:', error)
+        return
       }
-    }
-    loadStock()
-
+      const mapped = (data || []).map(mapCustomerRow)
+      setAllCustomers((prev) => mergeById(prev, mapped))
+      setCustomerResults(mapped)
+    }, 250)
     return () => {
       isMounted = false
+      clearTimeout(t)
     }
+  }, [isOpen, customerSearch])
+
+  // Existencias de la bodega seleccionada para una lista de productos
+  const loadStockFor = async (productIds: string[], locationId: string) => {
+    if (productIds.length === 0 || !locationId) return
+    const { data, error } = await supabaseClient
+      .from('stock_levels')
+      .select('product_id, quantity, reserved_quantity, location_id')
+      .eq('location_id', locationId)
+      .in('product_id', productIds)
+    if (error) {
+      console.error('Error cargando existencias por bodega en NewSaleDrawer:', error)
+      return
+    }
+    const found = new Map((data || []).map((s: any) => [s.product_id, s]))
+    const entries = productIds.map((productId) => {
+      const s: any = found.get(productId)
+      return {
+        productId,
+        locationId,
+        availableUnits: s ? Math.max(0, Number(s.quantity || 0) - Number(s.reserved_quantity || 0)) : 0,
+      }
+    })
+    setAllStockLevels((prev) => [
+      ...prev.filter((p: any) => !(p.locationId === locationId && productIds.includes(p.productId))),
+      ...entries,
+    ])
+  }
+
+  // Búsqueda de productos en la base de datos (nombre, SKU o código de barras)
+  useEffect(() => {
+    if (!isOpen) return
+    const q = productSearch.trim().replace(/[%_,()]/g, '')
+    if (!q) {
+      setProductResultIds([])
+      return
+    }
+    let isMounted = true
+    const t = setTimeout(async () => {
+      const { data, error } = await supabaseClient
+        .from('products')
+        .select(PRODUCT_COLUMNS)
+        .eq('is_active', true)
+        .or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
+        .order('name', { ascending: true })
+        .limit(6)
+      if (!isMounted) return
+      if (error) {
+        console.error('Error buscando productos en NewSaleDrawer:', error)
+        return
+      }
+      const mapped = (data || []).map(mapProductRow)
+      setAllProducts((prev) => mergeById(prev, mapped))
+      setProductResultIds(mapped.map((p) => p.id))
+      if (selectedLocationId) await loadStockFor(mapped.map((p) => p.id), selectedLocationId)
+    }, 250)
+    return () => {
+      isMounted = false
+      clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, productSearch, selectedLocationId])
+
+  // Al cambiar de bodega, actualizar existencias de lo que ya está en el carrito
+  useEffect(() => {
+    if (!isOpen || !selectedLocationId) return
+    const ids = cart.map((i) => i.productId)
+    if (ids.length > 0) void loadStockFor(ids, selectedLocationId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, selectedLocationId])
 
   // Reset form on open
@@ -262,35 +330,17 @@ export function NewSaleDrawer({
   }, [selectedCustomer, customerIsWithholdingAgent])
 
   // Filtered customers for search
-  const filteredCustomers = useMemo(() => {
-    if (!customerSearch.trim()) {
-      return allCustomers.filter((c) => c.status === 'ACTIVE').slice(0, 5)
-    }
-    const q = customerSearch.toLowerCase().trim()
-    return allCustomers.filter(
-      (c) =>
-        c.status === 'ACTIVE' &&
-        (c.displayName.toLowerCase().includes(q) ||
-          c.documentNumber.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q))
-    )
-  }, [allCustomers, customerSearch])
+  const filteredCustomers = customerSearch.trim() ? customerResults : initialCustomers
 
   // Filtered products for search
   const searchResultsProducts = useMemo(() => {
     if (!productSearch.trim()) return []
-    const q = productSearch.toLowerCase().trim()
+    const byId = new Map(allProducts.map((p) => [p.id, p]))
 
-    return allProducts
-      .filter(
-        (p) =>
-          p.status === 'ACTIVE' &&
-          (p.name.toLowerCase().includes(q) ||
-            p.sku.toLowerCase().includes(q) ||
-            (p.barcode && p.barcode.toLowerCase().includes(q)))
-      )
-      .slice(0, 6)
-      .map((p) => {
+    return productResultIds
+      .map((id) => byId.get(id))
+      .filter(Boolean)
+      .map((p: any) => {
         // Stock en bodega seleccionada
         const stockEntry = allStockLevels.find(
           (s) => s.productId === p.id && s.locationId === selectedLocationId
@@ -305,7 +355,7 @@ export function NewSaleDrawer({
           computedUnitPrice: unitPrice,
         }
       })
-  }, [allProducts, allStockLevels, productSearch, selectedLocationId, selectedCustomer])
+  }, [allProducts, productResultIds, allStockLevels, productSearch, selectedLocationId, selectedCustomer])
 
   // Re-calculate cart totals
   const recalculatedCart = useMemo(() => {

@@ -17,6 +17,9 @@ import {
 import { supabaseClient } from '@/lib/supabase/client'
 import { getRuntimeSettings } from '@/features/settings/services/runtime-settings'
 
+/** Productos por página en el catálogo del POS. */
+const POS_PAGE_SIZE = 60
+
 export function usePOS() {
   // Real active locations state
   const [locations, setLocations] = useState<Array<{ id: string; code: string; name: string }>>([])
@@ -40,7 +43,12 @@ export function usePOS() {
 
   // Catalog State
   const [products, setProducts] = useState<POSProduct[]>([])
+  const [totalProducts, setTotalProducts] = useState(0)
+  const [catalogPage, setCatalogPage] = useState(1)
   const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogLoadingMore, setCatalogLoadingMore] = useState(false)
+  // Texto de búsqueda al que corresponden los productos cargados (para no usar resultados viejos)
+  const [catalogQuery, setCatalogQuery] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('ALL')
   const [categories, setCategories] = useState<string[]>(['ALL'])
@@ -202,32 +210,54 @@ export function usePOS() {
     loadDefaultCustomer()
   }, [])
 
-  // 4. Catálogo de la sede: se carga una vez por sede (y en segundo plano tras cada venta para
-  //    actualizar existencias). La búsqueda y la categoría se filtran en memoria, sin volver a consultar.
+  // 4. Catálogo de la sede paginado en la base de datos: la búsqueda (nombre, SKU, código de
+  //    barras) y la categoría se consultan en el servidor y solo llegan POS_PAGE_SIZE productos
+  //    por página; "Cargar más" trae la siguiente. Tras cada venta se refresca en segundo plano.
   const userContextRef = useRef(userContext)
   userContextRef.current = userContext
   const locationId = userContext.locationId
 
-  const fetchProducts = useCallback(async (options: { silent?: boolean } = {}) => {
-    if (!locationId) {
-      setCatalogLoading(false)
-      return
-    }
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250)
+    return () => clearTimeout(t)
+  }, [searchQuery])
 
-    try {
-      if (!options.silent) setCatalogLoading(true)
-      const data = await posService.getProducts(locationId, undefined, undefined, userContextRef.current)
-      if (isMountedRef.current) {
-        setProducts(data)
-      }
-    } catch (err) {
-      console.error('Error al cargar productos POS:', err)
-    } finally {
-      if (isMountedRef.current && !options.silent) {
+  const catalogRequestRef = useRef(0)
+  const fetchProducts = useCallback(
+    async (options: { silent?: boolean; page?: number } = {}) => {
+      if (!locationId) {
         setCatalogLoading(false)
+        return
       }
-    }
-  }, [locationId])
+      const page = options.page ?? 1
+      const requestId = ++catalogRequestRef.current
+
+      try {
+        if (page > 1) setCatalogLoadingMore(true)
+        else if (!options.silent) setCatalogLoading(true)
+        const { products: pageProducts, total } = await posService.searchProducts(
+          locationId,
+          { query: debouncedSearch, category: selectedCategory, page, pageSize: POS_PAGE_SIZE },
+          userContextRef.current
+        )
+        // Ignorar respuestas viejas si el cajero siguió escribiendo
+        if (!isMountedRef.current || requestId !== catalogRequestRef.current) return
+        setProducts((prev) => (page > 1 ? [...prev, ...pageProducts] : pageProducts))
+        setTotalProducts(total)
+        setCatalogPage(page)
+        setCatalogQuery(debouncedSearch)
+      } catch (err) {
+        console.error('Error al cargar productos POS:', err)
+      } finally {
+        if (isMountedRef.current && requestId === catalogRequestRef.current) {
+          setCatalogLoading(false)
+          setCatalogLoadingMore(false)
+        }
+      }
+    },
+    [locationId, debouncedSearch, selectedCategory]
+  )
 
   useEffect(() => {
     isMountedRef.current = true
@@ -237,19 +267,13 @@ export function usePOS() {
     }
   }, [fetchProducts])
 
-  const visibleProducts = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim()
-    const category = selectedCategory.toLowerCase()
-    return products.filter((p) => {
-      if (selectedCategory !== 'ALL' && p.category.toLowerCase() !== category) return false
-      if (!q) return true
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        (p.barcode ? p.barcode.toLowerCase().includes(q) : false)
-      )
-    })
-  }, [products, searchQuery, selectedCategory])
+  const hasMoreProducts = products.length < totalProducts
+  const loadMoreProducts = useCallback(() => {
+    if (catalogLoading || catalogLoadingMore || !hasMoreProducts) return
+    void fetchProducts({ page: catalogPage + 1 })
+  }, [catalogLoading, catalogLoadingMore, hasMoreProducts, fetchProducts, catalogPage])
+
+  const visibleProducts = products
 
   // 3. Customer search
   const handleSearchCustomers = useCallback(async (query: string) => {
@@ -539,6 +563,11 @@ export function usePOS() {
     refreshCashSession,
     // Catalog
     products: visibleProducts,
+    totalProducts,
+    catalogQuery,
+    hasMoreProducts,
+    loadMoreProducts,
+    catalogLoadingMore,
     catalogLoading,
     searchQuery,
     setSearchQuery,

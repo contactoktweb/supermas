@@ -488,122 +488,100 @@ export class WarehouseRepository {
   }
 
   /**
-   * Consulta existencias de inventario para una bodega específica desde PostgreSQL.
-   * CUMPLE FASE 4: Todo producto activo de la empresa aparece en la bodega.
-   * Si no existe registro en stock_levels, se muestra con cantidad 0 sin crear registros ficticios.
+   * Inventario de una bodega paginado en PostgreSQL (fn_inventory_stock_page, migración 098):
+   * todos los productos activos, con cantidad 0 si no tienen fila en stock_levels.
+   * Estado con los umbrales de la sede o del producto (modo WAREHOUSE).
+   * `status` acepta NORMAL, LOW_STOCK, CRITICAL, OUT_OF_STOCK o ATTENTION (todo lo que no es NORMAL).
    */
-  async findInventoryByLocationId(
+  async findInventoryPage(
     locationId: string,
-    filters?: { query?: string; status?: string; category?: string }
-  ): Promise<WarehouseInventoryItem[]> {
-    // 1. Obtener todos los productos activos de la empresa bajo RLS
-    const { data: productsData, error: prodError } = await fetchAllRows((from, to) => supabaseClient
-      .from('products')
-      .select(`
-        id,
-        sku,
-        barcode,
-        name,
-        unit_of_measure,
-        cost_price,
-        public_sale_price,
-        min_stock_threshold,
-        critical_stock_threshold,
-        is_active,
-        created_at,
-        categories ( name ),
-        brands ( name )
-      `)
-      .eq('is_active', true)
-      .order('name', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, to))
-
-    if (prodError || !productsData) {
-      console.error('Error al consultar productos activos para inventario de bodega:', prodError)
-      return []
+    filters: {
+      query?: string
+      status?: string
+      category?: string
+      hasStock?: 'ALL' | 'WITH_STOCK' | 'ZERO_STOCK'
+      productIds?: string[]
+      sortField?: string
+      sortDirection?: 'asc' | 'desc'
+      page?: number
+      pageSize?: number
+    } = {}
+  ): Promise<{ data: WarehouseInventoryItem[]; total: number }> {
+    const pageSize = Math.max(1, filters.pageSize || 25)
+    const page = Math.max(1, filters.page || 1)
+    const status = filters.status && filters.status !== 'ALL' ? filters.status : null
+    const args = {
+      p_location_id: locationId,
+      p_query: filters.query?.trim() || null,
+      p_category: filters.category && filters.category !== 'ALL' ? filters.category : null,
+      p_health: status === 'NORMAL' ? 'AVAILABLE' : status,
+      p_has_stock: filters.hasStock && filters.hasStock !== 'ALL' ? filters.hasStock : null,
+      p_product_ids: filters.productIds && filters.productIds.length > 0 ? filters.productIds : null,
+      p_sort_field: filters.sortField || 'productName',
+      p_sort_dir: filters.sortDirection === 'desc' ? 'desc' : 'asc',
+      p_threshold_mode: 'WAREHOUSE',
     }
-
-    // 2. Obtener los niveles de stock reales para esta bodega
-    const { data: stockLevelsData, error: stockError } = await fetchAllRows((from, to) => supabaseClient
-      .from('stock_levels')
-      .select('id, product_id, location_id, quantity, min_stock, max_stock, average_cost, updated_at')
-      .eq('location_id', locationId)
-      .order('id', { ascending: true })
-      .range(from, to))
-
-    if (stockError) {
-      console.error('Error al consultar stock_levels para bodega:', stockError)
-    }
-
-    const stockMap = new Map<string, any>()
-    if (stockLevelsData) {
-      for (const sl of stockLevelsData) {
-        stockMap.set(sl.product_id, sl)
-      }
-    }
-
-    // 3. Cruzar productos con stock: productos sin fila en stock_levels tienen cantidad 0
-    let items: WarehouseInventoryItem[] = productsData.map((p: any) => {
-      const sl = stockMap.get(p.id)
-      const cat = p.categories?.name || 'General'
-      const brand = p.brands?.name || 'Genérico'
-      const qty = sl ? Number(sl.quantity || 0) : 0
-      const cost = sl ? Number(sl.average_cost || 0) : Number(p.cost_price || 0)
-      // Mínimo de la sede si existe; si no, los umbrales del producto (Configuración → Inventario al crearlo).
-      const productMin = Number(p.min_stock_threshold ?? 0)
-      const minStock = Number(sl?.min_stock || productMin)
-      const criticalStock = Number(p.critical_stock_threshold ?? Math.floor(minStock * 0.3))
-      const maxStock = sl ? Number(sl.max_stock || 1000) : 1000
-
-      let status: WarehouseInventoryItem['status'] = 'NORMAL'
-      if (qty === 0) status = 'OUT_OF_STOCK'
-      else if (qty <= criticalStock) status = 'CRITICAL'
-      else if (qty <= minStock) status = 'LOW_STOCK'
-
-      return {
-        id: sl?.id || `stock-virtual-${p.id}-${locationId}`,
-        locationId,
-        productId: p.id,
-        productName: p.name || 'Producto',
-        sku: p.sku || 'SKU',
-        barcode: p.barcode || '',
-        category: cat,
-        brand: brand,
-        unit: p.unit_of_measure || 'UND',
-        currentStock: qty,
-        minStock,
-        maxStock,
-        averageCost: cost,
-        totalValueAtCost: qty * cost,
-        normalSalePrice: Number(p.public_sale_price || 0),
-        status,
-        lastMovementAt: sl?.updated_at || 'Sin movimientos registrados',
-        updatedAt: sl?.updated_at || p.created_at || new Date().toISOString(),
-      }
+    const { data, error } = await supabaseClient.rpc('fn_inventory_stock_page', {
+      ...args,
+      p_limit: pageSize,
+      p_offset: (page - 1) * pageSize,
     })
-
-    // 4. Aplicar filtros en memoria si fueron solicitados
-    if (filters?.query) {
-      const q = filters.query.toLowerCase().trim()
-      items = items.filter(
-        (i) =>
-          i.productName.toLowerCase().includes(q) ||
-          i.sku.toLowerCase().includes(q) ||
-          i.barcode.includes(q)
-      )
+    if (error) {
+      console.error('Error al consultar inventario de bodega:', error)
+      return { data: [], total: 0 }
     }
-
-    if (filters?.status && filters.status !== 'ALL') {
-      items = items.filter((i) => i.status === filters.status)
+    const rows = (data as any[]) || []
+    let total = rows.length > 0 ? Number(rows[0].total_count || 0) : 0
+    if (rows.length === 0 && page > 1) {
+      const { data: first } = await supabaseClient.rpc('fn_inventory_stock_page', { ...args, p_limit: 1, p_offset: 0 })
+      total = Number((first as any[])?.[0]?.total_count || 0)
     }
+    return { data: rows.map((r) => this.mapInventoryRow(r, locationId)), total }
+  }
 
-    if (filters?.category && filters.category !== 'ALL') {
-      items = items.filter((i) => i.category.toLowerCase() === filters.category?.toLowerCase())
+  /**
+   * Todos los renglones de inventario de la bodega que cumplen los filtros (por bloques de 1000).
+   * Para selectores que necesitan la lista completa, p. ej. productos con existencia para trasladar.
+   */
+  async findAllInventoryItems(
+    locationId: string,
+    filters: { query?: string; status?: string; category?: string; hasStock?: 'ALL' | 'WITH_STOCK' | 'ZERO_STOCK' } = {}
+  ): Promise<WarehouseInventoryItem[]> {
+    const items: WarehouseInventoryItem[] = []
+    for (let page = 1; page <= 500; page++) {
+      const { data } = await this.findInventoryPage(locationId, { ...filters, page, pageSize: 1000 })
+      items.push(...data)
+      if (data.length < 1000) break
     }
-
     return items
   }
+
+  private mapInventoryRow(r: any, locationId: string): WarehouseInventoryItem {
+    const qty = Number(r.current_stock || 0)
+    const cost = Number(r.average_cost || 0)
+    const health = String(r.stock_health || 'AVAILABLE')
+    return {
+      id: r.stock_id || `stock-virtual-${r.product_id}-${locationId}`,
+      locationId,
+      productId: r.product_id,
+      productName: r.product_name,
+      sku: r.sku,
+      barcode: r.barcode || '',
+      category: r.category_name,
+      brand: r.brand_name,
+      unit: r.unit_of_measure || 'UND',
+      currentStock: qty,
+      minStock: Number(r.min_stock || 0),
+      maxStock: r.max_stock != null ? Number(r.max_stock || 1000) : 1000,
+      averageCost: cost,
+      totalValueAtCost: qty * cost,
+      normalSalePrice: Number(r.public_sale_price || 0),
+      status: (health === 'AVAILABLE' ? 'NORMAL' : health) as WarehouseInventoryItem['status'],
+      lastMovementAt: r.updated_at || 'Sin movimientos registrados',
+      updatedAt: r.updated_at || new Date().toISOString(),
+    }
+  }
+
 
   /**
    * Consulta movimientos de Kardex para una bodega específica desde PostgreSQL

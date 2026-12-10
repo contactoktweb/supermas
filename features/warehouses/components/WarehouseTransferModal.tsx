@@ -41,7 +41,7 @@ export function WarehouseTransferModal({
   useEffect(() => {
     if (originWarehouse && isOpen) {
       warehouseRepository
-        .findInventoryByLocationId(originWarehouse.id)
+        .findAllInventoryItems(originWarehouse.id, { hasStock: 'WITH_STOCK' })
         .then((items) => {
           const availableItems = items.filter((i) => i.currentStock > 0)
           setOriginInventory(availableItems)

@@ -1781,6 +1781,16 @@ textarea:disabled {
   box-shadow: 0 4px 10px rgba(0, 27, 92, 0.22);
 }
 
+.pagination-gap {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 32px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
 /* Products Grid View Modern */
 .products-modern-grid {
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));

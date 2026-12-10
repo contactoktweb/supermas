@@ -37,6 +37,11 @@ export interface CustomSelectProps {
   icon?: React.ReactNode;
   /** Muestra un buscador; por defecto se activa con listas largas. */
   searchable?: boolean;
+  /**
+   * Búsqueda en el servidor: se llama con el texto escrito (y con "" al cerrar) para que el
+   * componente padre cargue las opciones que coinciden. Las opciones recibidas no se vuelven a filtrar.
+   */
+  onSearchChange?: (query: string) => void;
   "aria-label"?: string;
   "aria-describedby"?: string;
 }
@@ -70,6 +75,7 @@ export function CustomSelect({
   size = "md",
   icon,
   searchable,
+  onSearchChange,
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
 }: CustomSelectProps) {
@@ -94,19 +100,20 @@ export function CustomSelect({
 
   const visibleOptions = useMemo(() => {
     const term = normalize(query.trim());
-    if (!term) return options;
+    if (!term || onSearchChange) return options;
     return options.filter((opt) =>
       normalize(
         `${opt.label} ${opt.description ?? ""} ${opt.badge ?? ""} ${opt.group ?? ""}`,
       ).includes(term),
     );
-  }, [options, query]);
+  }, [options, query, onSearchChange]);
 
   const close = useCallback((restoreFocus = false) => {
     setIsOpen(false);
     setQuery("");
+    onSearchChange?.("");
     if (restoreFocus) triggerRef.current?.focus();
-  }, []);
+  }, [onSearchChange]);
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -268,6 +275,7 @@ export function CustomSelect({
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
+                    onSearchChange?.(event.target.value);
                     setHighlightedIndex(0);
                   }}
                   placeholder="Buscar..."

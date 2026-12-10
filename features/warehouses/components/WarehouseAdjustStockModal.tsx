@@ -4,6 +4,7 @@ import { AppIcon } from '@/components/ui/Icon'
 import { WarehouseInventoryItem } from '../types'
 import { stockAdjustmentSchema, StockAdjustmentFormData } from '../schemas/warehouse.schema'
 import { CustomSelect } from '@/components/ui/CustomSelect'
+import { warehouseService } from '../services/warehouse.service'
 import { extractErrorMessage } from '@/lib/utils'
 
 interface WarehouseAdjustStockModalProps {
@@ -11,8 +12,6 @@ interface WarehouseAdjustStockModalProps {
   locationName: string
   /** Producto preseleccionado (desde el lápiz de una fila). */
   item: WarehouseInventoryItem | null
-  /** Inventario de la bodega; permite elegir el producto cuando no viene preseleccionado. */
-  inventory?: WarehouseInventoryItem[]
   isOpen: boolean
   onClose: () => void
   onSubmit: (data: StockAdjustmentFormData) => Promise<void>
@@ -22,7 +21,6 @@ export function WarehouseAdjustStockModal({
   locationId,
   locationName,
   item: initialItem,
-  inventory = [],
   isOpen,
   onClose,
   onSubmit,
@@ -48,19 +46,46 @@ export function WarehouseAdjustStockModal({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedProductId, setSelectedProductId] = useState('')
+  // Sin producto preseleccionado se busca en el servidor (solo los 30 que coinciden con lo escrito).
+  const [productSearch, setProductSearch] = useState('')
+  const [searchResults, setSearchResults] = useState<WarehouseInventoryItem[]>([])
+  const [pickedItem, setPickedItem] = useState<WarehouseInventoryItem | null>(null)
+
+  useEffect(() => {
+    if (!isOpen || initialItem) return
+    let active = true
+    const t = setTimeout(() => {
+      warehouseService
+        .getWarehouseInventoryPage(locationId, { query: productSearch, page: 1, pageSize: 30 })
+        .then((res) => {
+          if (active) setSearchResults(res.data)
+        })
+        .catch((err) => console.error('Error buscando productos de la bodega:', err))
+    }, 250)
+    return () => {
+      active = false
+      clearTimeout(t)
+    }
+  }, [isOpen, initialItem, locationId, productSearch])
 
   useEffect(() => {
     if (isOpen) {
       setSelectedProductId(initialItem?.productId ?? '')
+      setPickedItem(null)
+      setProductSearch('')
       setErrors({})
     }
   }, [isOpen, initialItem])
 
   if (!isOpen || !mounted) return null
 
-  const item = inventory.find((i) => i.productId === selectedProductId) ?? initialItem
-  const canChooseProduct = !initialItem && inventory.length > 0
-  const productOptions = inventory.map((i) => ({
+  const item = initialItem ?? (pickedItem && pickedItem.productId === selectedProductId ? pickedItem : null)
+  const canChooseProduct = !initialItem
+  const optionItems =
+    pickedItem && !searchResults.some((i) => i.productId === pickedItem.productId)
+      ? [pickedItem, ...searchResults]
+      : searchResults
+  const productOptions = optionItems.map((i) => ({
     value: i.productId,
     label: `${i.productName} (${i.sku})`,
     description: `Existencia: ${i.currentStock} uds`,
@@ -165,8 +190,10 @@ export function WarehouseAdjustStockModal({
               value={selectedProductId}
               onChange={(val) => {
                 setSelectedProductId(val)
+                setPickedItem(optionItems.find((i) => i.productId === val) ?? null)
                 setErrors((prev) => ({ ...prev, productId: '' }))
               }}
+              onSearchChange={setProductSearch}
               options={productOptions}
               placeholder="Buscar producto por nombre o SKU"
               searchable

@@ -12,6 +12,7 @@ import {
 } from '../types'
 import { productService } from '../services/product.service'
 import { SelectField } from '@/components/ui/SelectField'
+import { visiblePageNumbers } from '@/components/ui/TablePagination'
 
 interface ProductTableProps {
   products: Product[]
@@ -770,18 +771,22 @@ export function ProductTable({
             </button>
 
             <div className="pagination-pages">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => (
-                <button
-                  key={pNum}
-                  type="button"
-                  className={`pagination-number-btn ${
-                    pNum === page ? 'active' : ''
-                  }`}
-                  onClick={() => onPageChange(pNum)}
-                >
-                  {pNum}
-                </button>
-              ))}
+              {visiblePageNumbers(page, totalPages).map((pNum, i) =>
+                pNum === 'gap' ? (
+                  <span key={`gap-${i}`} className="pagination-gap" aria-hidden="true">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={pNum}
+                    type="button"
+                    className={`pagination-number-btn ${pNum === page ? 'active' : ''}`}
+                    onClick={() => onPageChange(pNum)}
+                  >
+                    {pNum}
+                  </button>
+                )
+              )}
             </div>
 
             <button

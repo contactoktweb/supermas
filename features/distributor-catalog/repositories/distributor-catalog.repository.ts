@@ -14,6 +14,7 @@ import { supabaseClient } from '@/lib/supabase/client'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
 import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
+import { chunkIds, fetchCatalogPageIds, orderByIds } from '@/lib/supabase/catalog-page'
 import {
   DistributorCatalogProduct,
   DistributorCatalogFilters,
@@ -138,9 +139,29 @@ export class DistributorCatalogRepository {
   ): Promise<DistributorCatalogPaginatedResult> {
     const client = getDbClient()
     const companyId = await this.resolveCompanyId(preferredCompanyId)
+    const page = filters.page && filters.page > 0 ? filters.page : 1
+    const pageSize = filters.pageSize && filters.pageSize > 0 ? filters.pageSize : 10
 
-    const { data: rows, error } = await fetchAllRows((from, to) => {
-      let query = client
+    // Filtros, orden y paginación en PostgreSQL: solo viajan los productos de esta página.
+    const { ids, total } = await fetchCatalogPageIds(client, {
+      companyId,
+      channel: 'DISTRIBUTOR',
+      distributorStatus: filters.distributorStatus,
+      supermasStatus: filters.superMasStatus,
+      search: filters.search,
+      category: filters.category,
+      brand: filters.brand,
+      availability: filters.availability,
+      directPurchase: filters.directPurchase,
+      sortBy: filters.sortBy,
+      sortOrder: filters.sortOrder,
+      page,
+      pageSize,
+    })
+
+    let rows: any[] = []
+    for (const idChunk of chunkIds(ids)) {
+      const { data, error } = await client
         .from('products')
         .select(`
           id, sku, barcode, name, slug, short_description, full_description,
@@ -152,98 +173,25 @@ export class DistributorCatalogRepository {
           stock_levels(location_id, quantity, locations(id, name, code, status, is_ecommerce_source))
         `)
         .eq('company_id', companyId)
-        .eq('is_active', true)
-
-      // Filtro por Estado en Catálogo Distribuidora
-      if (filters.distributorStatus === 'PUBLISHED') {
-        query = query.eq('is_published_distributor', true)
-      } else if (filters.distributorStatus === 'HIDDEN') {
-        query = query.eq('is_published_distributor', false)
+        .in('id', idChunk)
+      if (error) {
+        console.error('Error consultando catálogo distribuidora en Supabase:', error)
+        throw new Error(`Error al consultar catálogo: ${error.message}`)
       }
-
-      // Filtro por Estado en Catálogo Super Más
-      if (filters.superMasStatus === 'PUBLISHED') {
-        query = query.eq('is_published_supermas', true)
-      } else if (filters.superMasStatus === 'HIDDEN') {
-        query = query.eq('is_published_supermas', false)
-      }
-
-      // Búsqueda por término (nombre, SKU, código de barras)
-      if (filters.search && filters.search.trim()) {
-        const q = filters.search.trim().replace(/[%_]/g, '')
-        query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
-      }
-
-      return query.order('id', { ascending: true }).range(from, to)
-    })
-
-    if (error) {
-      console.error('Error consultando catálogo distribuidora en Supabase:', error)
-      throw new Error(`Error al consultar catálogo: ${error.message}`)
+      rows.push(...((data as any[]) || []))
     }
+    rows = orderByIds(rows, ids)
 
     const storefront = await this.getStorefront()
-    let mapped = (rows || []).map((r) => this.mapRowToCatalogProduct(r, storefront))
-
-    // Filtros en memoria post-mapeo (Categoría, Marca, Disponibilidad, Compra directa)
-    if (filters.category && filters.category !== 'ALL') {
-      const catLower = filters.category.toLowerCase().trim()
-      mapped = mapped.filter((p) => p.category.toLowerCase() === catLower)
-    }
-
-    if (filters.brand && filters.brand !== 'ALL') {
-      const brandLower = filters.brand.toLowerCase().trim()
-      mapped = mapped.filter((p) => p.brand.toLowerCase() === brandLower)
-    }
-
-    if (filters.availability && filters.availability !== 'ALL') {
-      mapped = mapped.filter((p) => p.availability === filters.availability)
-    }
-
-    if (filters.directPurchase && filters.directPurchase !== 'ALL') {
-      if (filters.directPurchase === 'ENABLED') {
-        mapped = mapped.filter((p) => p.canBuyDirectly === true)
-      } else {
-        mapped = mapped.filter((p) => p.canBuyDirectly === false)
-      }
-    }
-
-    // Ordenamiento
-    const sortBy = filters.sortBy || 'name'
-    const sortOrder = filters.sortOrder || 'asc'
-    mapped.sort((a, b) => {
-      let comparison = 0
-      if (sortBy === 'name') {
-        comparison = a.name.localeCompare(b.name)
-      } else if (sortBy === 'price') {
-        comparison = a.distributorPrice - b.distributorPrice
-      } else if (sortBy === 'sku') {
-        comparison = a.sku.localeCompare(b.sku)
-      } else if (sortBy === 'category') {
-        comparison = a.category.localeCompare(b.category)
-      } else if (sortBy === 'brand') {
-        comparison = a.brand.localeCompare(b.brand)
-      } else if (sortBy === 'availability') {
-        comparison = a.availability.localeCompare(b.availability)
-      }
-      return sortOrder === 'desc' ? -comparison : comparison
-    })
-
-    const total = mapped.length
-    const page = filters.page && filters.page > 0 ? filters.page : 1
-    const pageSize = filters.pageSize && filters.pageSize > 0 ? filters.pageSize : 10
-    const totalPages = Math.max(1, Math.ceil(total / pageSize))
-    const start = (page - 1) * pageSize
-    const paginated = mapped.slice(start, start + pageSize)
-
     return {
-      products: paginated,
+      products: rows.map((r) => this.mapRowToCatalogProduct(r, storefront)),
       total,
       page,
       pageSize,
-      totalPages,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
     }
   }
+
 
   /**
    * Obtiene un producto individual sanitizado por su ID.

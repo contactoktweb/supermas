@@ -33,6 +33,11 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
     cashSessionLoading,
     // Catalog
     products,
+    totalProducts,
+    catalogQuery,
+    hasMoreProducts,
+    loadMoreProducts,
+    catalogLoadingMore,
     catalogLoading,
     searchQuery,
     setSearchQuery,
@@ -254,6 +259,11 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
         >
           <POSProductGrid
             products={products}
+            totalProducts={totalProducts}
+            resultsQuery={catalogQuery}
+            hasMore={hasMoreProducts}
+            onLoadMore={loadMoreProducts}
+            loadingMore={catalogLoadingMore}
             loading={catalogLoading}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}

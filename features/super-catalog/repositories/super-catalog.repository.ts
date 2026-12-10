@@ -15,6 +15,7 @@ import { supabaseClient } from '@/lib/supabase/client'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveUserCompanyId } from '@/lib/supabase/tenant'
 import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
+import { chunkIds, fetchCatalogPageIds, orderByIds } from '@/lib/supabase/catalog-page'
 import {
   SuperCatalogProduct,
   SuperCatalogFilters,
@@ -143,9 +144,30 @@ export class SuperCatalogRepository {
   ): Promise<SuperCatalogPaginatedResult> {
     const client = getDbClient()
     const companyId = await this.resolveCompanyId(preferredCompanyId)
+    const page = filters.page && filters.page > 0 ? filters.page : 1
+    const pageSize = filters.pageSize && filters.pageSize > 0 ? filters.pageSize : 10
 
-    const { data: rows, error } = await fetchAllRows((from, to) => {
-      let query = client
+    // Filtros, orden y paginación en PostgreSQL: solo viajan los productos de esta página.
+    const { ids, total } = await fetchCatalogPageIds(client, {
+      companyId,
+      channel: 'SUPERMAS',
+      supermasStatus: filters.catalogStatus,
+      search: filters.search,
+      priceMin: filters.priceMin,
+      priceMax: filters.priceMax,
+      category: filters.category,
+      brand: filters.brand,
+      availability: filters.availability,
+      directPurchase: filters.purchaseStatus,
+      sortBy: filters.sortBy,
+      sortOrder: filters.sortOrder,
+      page,
+      pageSize,
+    })
+
+    let rows: any[] = []
+    for (const idChunk of chunkIds(ids)) {
+      const { data, error } = await client
         .from('products')
         .select(`
           id, sku, barcode, name, slug, short_description, full_description,
@@ -157,99 +179,24 @@ export class SuperCatalogRepository {
           stock_levels(location_id, quantity, locations(id, name, code, status, is_ecommerce_source))
         `)
         .eq('company_id', companyId)
-        .eq('is_active', true)
-
-      // Filtro por Estado en Catálogo
-      if (filters.catalogStatus === 'PUBLISHED') {
-        query = query.eq('is_published_supermas', true)
-      } else if (filters.catalogStatus === 'HIDDEN') {
-        query = query.eq('is_published_supermas', false)
+        .in('id', idChunk)
+      if (error) {
+        console.error('Error consultando catálogo Super Más en Supabase:', error)
+        throw new Error(`Error al consultar catálogo: ${error.message}`)
       }
-
-      // Búsqueda por término (nombre, SKU, código de barras)
-      if (filters.search && filters.search.trim()) {
-        const q = filters.search.trim().replace(/[%_]/g, '')
-        query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
-      }
-
-      // Rango de precio
-      if (typeof filters.priceMin === 'number') {
-        query = query.gte('public_sale_price', filters.priceMin)
-      }
-      if (typeof filters.priceMax === 'number') {
-        query = query.lte('public_sale_price', filters.priceMax)
-      }
-
-      return query.order('id', { ascending: true }).range(from, to)
-    })
-
-    if (error) {
-      console.error('Error consultando catálogo Super Más en Supabase:', error)
-      throw new Error(`Error al consultar catálogo: ${error.message}`)
+      rows.push(...((data as any[]) || []))
     }
-
-    let mapped = (rows || []).map((r) => this.mapRowToSuperCatalogProduct(r))
-
-    // Filtros en memoria post-mapeo (Categoría, Marca, Disponibilidad)
-    if (filters.category && filters.category !== 'ALL') {
-      const catLower = filters.category.toLowerCase().trim()
-      mapped = mapped.filter((p) => p.category.toLowerCase() === catLower)
-    }
-
-    if (filters.brand && filters.brand !== 'ALL') {
-      const brandLower = filters.brand.toLowerCase().trim()
-      mapped = mapped.filter((p) => p.brand.toLowerCase() === brandLower)
-    }
-
-    if (filters.availability && filters.availability !== 'ALL') {
-      mapped = mapped.filter((p) => p.availability === filters.availability)
-    }
-
-    if (filters.purchaseStatus && filters.purchaseStatus !== 'ALL') {
-      if (filters.purchaseStatus === 'ENABLED') {
-        mapped = mapped.filter((p) => p.canBuyDirectly === true)
-      } else {
-        mapped = mapped.filter((p) => p.canBuyDirectly === false)
-      }
-    }
-
-    // Ordenamiento
-    const sortBy = filters.sortBy || 'name'
-    const sortOrder = filters.sortOrder || 'asc'
-    mapped.sort((a, b) => {
-      let valA: any = a[sortBy as keyof SuperCatalogProduct]
-      let valB: any = b[sortBy as keyof SuperCatalogProduct]
-
-      if (sortBy === 'sales') {
-        valA = a.totalSoldUnits
-        valB = b.totalSoldUnits
-      } else if (sortBy === 'views') {
-        valA = a.webViewsCount
-        valB = b.webViewsCount
-      }
-
-      if (typeof valA === 'string') {
-        return sortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA)
-      }
-      return sortOrder === 'asc' ? (valA || 0) - (valB || 0) : (valB || 0) - (valA || 0)
-    })
-
-    // Paginación
-    const page = filters.page && filters.page > 0 ? filters.page : 1
-    const pageSize = filters.pageSize && filters.pageSize > 0 ? filters.pageSize : 10
-    const total = mapped.length
-    const totalPages = Math.max(1, Math.ceil(total / pageSize))
-    const startIndex = (page - 1) * pageSize
-    const paginated = mapped.slice(startIndex, startIndex + pageSize)
+    rows = orderByIds(rows, ids)
 
     return {
-      products: paginated,
+      products: rows.map((r) => this.mapRowToSuperCatalogProduct(r)),
       total,
       page,
       pageSize,
-      totalPages,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
     }
   }
+
 
   /**
    * Obtiene un producto individual por ID sanitizado.

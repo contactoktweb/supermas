@@ -12,7 +12,7 @@ import {
   StockHealthStatus,
 } from '../types'
 import { inventoryService } from '../services/inventory.service'
-import { SelectField } from '@/components/ui/SelectField'
+import { TablePagination } from '@/components/ui/TablePagination'
 
 interface InventoryTableProps {
   viewMode: InventoryViewMode
@@ -69,7 +69,6 @@ export function InventoryTable({
     setExpandedProductIds(next)
   }
 
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize))
 
   const renderSortIndicator = (field: InventorySortField) => {
     if (sortField !== field) {
@@ -844,68 +843,13 @@ export function InventoryTable({
       </div>
 
       {/* Pagination Footer */}
-      {totalRecords > 0 && (
-        <div className="table-pagination-footer">
-          <div className="pagination-info">
-            <span>
-              Mostrando <b>{(page - 1) * pageSize + 1}</b> a{' '}
-              <b>{Math.min(page * pageSize, totalRecords)}</b> de <b>{totalRecords}</b> registros
-            </span>
-
-            <div className="page-size-selector">
-              <span>Mostrar:</span>
-              <SelectField
-                value={pageSize}
-                aria-label="Registros por página"
-                size="md"
-                onChange={(value) => onPageSizeChange(Number(value))}
-              >
-                <option value={10}>10 por pág.</option>
-                <option value={25}>25 por pág.</option>
-                <option value={50}>50 por pág.</option>
-                <option value={100}>100 por pág.</option>
-              </SelectField>
-            </div>
-          </div>
-
-          <div className="pagination-controls">
-            <button
-              type="button"
-              className="pagination-btn"
-              disabled={page <= 1}
-              onClick={() => onPageChange(page - 1)}
-              aria-label="Página anterior"
-            >
-              <AppIcon name="chevronLeft" size={14} />
-              <span>Anterior</span>
-            </button>
-
-            <div className="pagination-pages">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => (
-                <button
-                  key={pNum}
-                  type="button"
-                  className={`pagination-number-btn ${pNum === page ? 'active' : ''}`}
-                  onClick={() => onPageChange(pNum)}
-                >
-                  {pNum}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="pagination-btn"
-              disabled={page >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-              aria-label="Página siguiente"
-            >
-              <span>Siguiente</span>
-              <AppIcon name="chevronRight" size={14} />
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={page}
+        pageSize={pageSize}
+        totalRecords={totalRecords}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
     </div>
   )
 }

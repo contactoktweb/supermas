@@ -130,7 +130,7 @@ export class TransferService {
     originLocationId: string,
     destinationLocationId?: string
   ): Promise<ProductAvailabilityForTransfer[]> {
-    const { data: stockLevels } = await inventoryRepository.getStockLevelsByLocation({
+    const stockLevels = await inventoryRepository.getAllStockLevelsByLocation({
       locationId: originLocationId,
     })
     return stockLevels.map((s) => ({
@@ -176,8 +176,9 @@ export class TransferService {
     }
 
     // Validar disponibilidad de stock en tiempo real en servidor (anti-concurrencia)
-    const { data: originStocks } = await inventoryRepository.getStockLevelsByLocation({
+    const originStocks = await inventoryRepository.getAllStockLevelsByLocation({
       locationId: validated.originLocationId,
+      productIds: validated.items.map((i) => i.productId),
     })
     for (const item of validated.items) {
       const stockItem = originStocks.find((s) => s.productId === item.productId)

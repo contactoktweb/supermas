@@ -19,6 +19,14 @@ import {
 import { supabaseClient } from '@/lib/supabase/client'
 import { getRuntimeSettings } from '@/features/settings/services/runtime-settings'
 
+/** Datáfono Redeban configurado para el POS. */
+export interface POSRedebanConfig {
+  merchantCode: string
+  terminalId: string
+  /** Cuenta bancaria donde Redeban abona los pagos con tarjeta */
+  bankAccountId: string
+}
+
 /** Acción del carrito que espera el código de autorización. */
 export interface PendingPOSAuthorization {
   action: POSAuthorizationAction
@@ -89,6 +97,8 @@ export function usePOS() {
   const [mixedRestMethod, setMixedRestMethod] = useState<'TARJETA' | 'TRANSFERENCIA'>('TRANSFERENCIA')
   // Número de aprobación del voucher del datáfono Redeban
   const [cardApprovalCode, setCardApprovalCode] = useState('')
+  // Datáfono Redeban configurado (Configuración → Punto de venta)
+  const [redeban, setRedeban] = useState<POSRedebanConfig | null>(null)
 
   useEffect(() => {
     posService
@@ -140,6 +150,12 @@ export function usePOS() {
         const activeLocs = locsRes.data || []
         if (isMountedRef.current) {
           setLocations(activeLocs)
+          const rp = runtimeSettings.pos
+          setRedeban(
+            rp.redebanEnabled
+              ? { merchantCode: rp.redebanMerchantCode, terminalId: rp.redebanTerminalId, bankAccountId: rp.redebanBankAccountId }
+              : null
+          )
           if (catsRes.data && catsRes.data.length > 0) {
             setCategories(['ALL', ...catsRes.data.map((c: any) => c.name)])
           }
@@ -768,6 +784,7 @@ export function usePOS() {
     setMixedRestMethod,
     cardApprovalCode,
     setCardApprovalCode,
+    redeban,
     paymentLoading,
     paymentError,
     handleProcessSale,

@@ -57,6 +57,10 @@ export interface InventorySettings {
 export interface POSSettings {
   defaultLocationId: string
   autoPrintReceipt: boolean
+  redebanEnabled: boolean
+  redebanMerchantCode: string
+  redebanTerminalId: string
+  redebanBankAccountId: string
 }
 
 export interface CashSettings {

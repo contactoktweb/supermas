@@ -83,6 +83,7 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
     mixedRestMethod,
     cardApprovalCode,
     setCardApprovalCode,
+    redeban,
     setMixedRestMethod,
     paymentLoading,
     paymentError,
@@ -347,6 +348,7 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
         setMixedRestMethod={setMixedRestMethod}
         cardApprovalCode={cardApprovalCode}
         setCardApprovalCode={setCardApprovalCode}
+        redeban={redeban}
         canReceiveCash={Boolean(cashSession)}
       />
 

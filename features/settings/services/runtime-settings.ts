@@ -22,6 +22,14 @@ export interface RuntimeSettings {
   pos: {
     defaultLocationId: string
     autoPrintReceipt: boolean
+    /** Datáfono Redeban: el POS cobra con tarjeta en el datáfono y registra el número de aprobación */
+    redebanEnabled: boolean
+    /** Código único del comercio (CU) asignado por Redeban */
+    redebanMerchantCode: string
+    /** Número de terminal del datáfono */
+    redebanTerminalId: string
+    /** Cuenta bancaria donde Redeban abona los pagos con tarjeta */
+    redebanBankAccountId: string
   }
   cash: {
     recommendedInitialFloat: number
@@ -40,7 +48,14 @@ export interface RuntimeSettings {
 
 export const DEFAULT_RUNTIME_SETTINGS: RuntimeSettings = {
   inventory: { defaultMinStockThreshold: 10, criticalLowStockThreshold: 3 },
-  pos: { defaultLocationId: '', autoPrintReceipt: false },
+  pos: {
+    defaultLocationId: '',
+    autoPrintReceipt: false,
+    redebanEnabled: false,
+    redebanMerchantCode: '',
+    redebanTerminalId: '',
+    redebanBankAccountId: '',
+  },
   cash: { recommendedInitialFloat: 100000, maxAllowedInitialFloat: 0, maxDifferenceToleranceAmount: 0 },
   storefront: {
     superCatalogEnabled: true,
@@ -90,6 +105,10 @@ export function parseRuntimeSettings(rows: Array<{ key: string; value: unknown }
     pos: {
       defaultLocationId: str(pos.defaultLocationId, d.pos.defaultLocationId),
       autoPrintReceipt: bool(pos.autoPrintReceipt, d.pos.autoPrintReceipt),
+      redebanEnabled: bool(pos.redebanEnabled, d.pos.redebanEnabled),
+      redebanMerchantCode: str(pos.redebanMerchantCode, d.pos.redebanMerchantCode),
+      redebanTerminalId: str(pos.redebanTerminalId, d.pos.redebanTerminalId),
+      redebanBankAccountId: str(pos.redebanBankAccountId, d.pos.redebanBankAccountId),
     },
     cash: {
       recommendedInitialFloat: num(cash.recommendedInitialFloat, d.cash.recommendedInitialFloat),

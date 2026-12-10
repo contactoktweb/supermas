@@ -102,7 +102,18 @@ export class SettingsService {
     const validated = posSettingsSchema.parse(input)
     await settingsRepository.updatePOSSettings(validated)
     await this.audit(user, 'POS_SETTINGS', 'Punto de venta', `Parámetros del punto de venta actualizados por ${user.name}.`,
-      this.diff<POSSettings>({ defaultLocationId: 'Sede predeterminada', autoPrintReceipt: 'Impresión automática' }, current, validated))
+      this.diff<POSSettings>(
+        {
+          defaultLocationId: 'Sede predeterminada',
+          autoPrintReceipt: 'Impresión automática',
+          redebanEnabled: 'Datáfono Redeban',
+          redebanMerchantCode: 'Código único Redeban',
+          redebanTerminalId: 'Terminal Redeban',
+          redebanBankAccountId: 'Cuenta de abono Redeban',
+        },
+        current,
+        validated
+      ))
   }
 
   async saveCash(input: CashSettings, current: CashSettings, user: UserSettingsContext): Promise<void> {

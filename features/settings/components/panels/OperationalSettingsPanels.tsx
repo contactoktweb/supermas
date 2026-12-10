@@ -21,6 +21,8 @@ import {
   SettingsTextInput,
   SettingsToggleRow,
 } from './SettingsFormParts'
+import { posService } from '@/features/pos/services/pos.service'
+import type { POSBankAccountOption } from '@/features/pos/types'
 
 /** Estado local de un formulario que se reinicia cuando llega un valor nuevo desde la base. */
 function useFormState<T>(value: T) {
@@ -73,6 +75,15 @@ interface POSPanelProps extends PanelProps<POSSettings> {
 
 export function POSSettingsPanel({ value, locations, isSaving, onSave }: POSPanelProps) {
   const { form, set } = useFormState(value)
+  const [bankAccounts, setBankAccounts] = useState<POSBankAccountOption[]>([])
+  useEffect(() => {
+    posService
+      .listPaymentBankAccounts()
+      .then((list) => setBankAccounts(list.filter((a) => a.hasLedger)))
+      .catch(() => setBankAccounts([]))
+  }, [])
+  const accountLabel = (a: POSBankAccountOption) =>
+    `${a.bankName} · ${a.accountType === 'CORRIENTE' ? 'Corriente' : a.accountType === 'AHORROS' || a.accountType === 'AHORRO' ? 'Ahorros' : a.accountType} *${a.last4}`
   return (
     <div className="settings-panel">
       <SettingsSection title="Punto de venta">
@@ -94,6 +105,54 @@ export function POSSettingsPanel({ value, locations, isSaving, onSave }: POSPane
           checked={form.autoPrintReceipt}
           onChange={(v) => set('autoPrintReceipt', v)}
         />
+      </SettingsSection>
+      <SettingsSection title="Datáfono Redeban">
+        <SettingsToggleRow
+          title="Cobrar con el datáfono Redeban"
+          description="El cajero cobra en el datáfono y escribe en el POS el número de aprobación del voucher. Los pagos con tarjeta quedan en la cuenta de abono."
+          checked={form.redebanEnabled}
+          onChange={(v) => set('redebanEnabled', v)}
+        />
+        <div className="settings-grid-2">
+          <SettingsField label="Código único del comercio (CU)" hint="Lo asigna Redeban; sale en el voucher.">
+            {(id) => (
+              <SettingsTextInput
+                id={id}
+                value={form.redebanMerchantCode}
+                onChange={(v) => set('redebanMerchantCode', v.replace(/[^0-9A-Za-z]/g, '').slice(0, 20))}
+                placeholder="Ej. 0012345678"
+                mono
+              />
+            )}
+          </SettingsField>
+          <SettingsField label="Terminal" hint="Número de terminal del datáfono.">
+            {(id) => (
+              <SettingsTextInput
+                id={id}
+                value={form.redebanTerminalId}
+                onChange={(v) => set('redebanTerminalId', v.replace(/[^0-9A-Za-z]/g, '').slice(0, 20))}
+                placeholder="Ej. ABC12345"
+                mono
+              />
+            )}
+          </SettingsField>
+        </div>
+        <SettingsField label="Cuenta donde abona Redeban" hint="El POS la usa sola en los pagos con tarjeta.">
+          {(id) => (
+            <SelectField id={id} value={form.redebanBankAccountId} onChange={(v) => set('redebanBankAccountId', v)} size="md">
+              <option value="">Selecciona la cuenta…</option>
+              {bankAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        </SettingsField>
+        <SettingsNotice>
+          El POS no se conecta directamente al aparato: para que el monto viaje solo al datáfono hace falta el kit de
+          integración de caja de Redeban.
+        </SettingsNotice>
       </SettingsSection>
       <SettingsSaveButton isSaving={isSaving} label="Guardar parámetros del punto de venta" onClick={() => void onSave(form)} />
     </div>

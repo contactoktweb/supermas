@@ -29,6 +29,8 @@ interface POSPaymentModalProps {
   /** Número de aprobación del voucher del datáfono Redeban (pagos con tarjeta). */
   cardApprovalCode?: string
   setCardApprovalCode?: (v: string) => void
+  /** Datáfono Redeban configurado: fija la cuenta de abono de los pagos con tarjeta */
+  redeban?: { merchantCode: string; terminalId: string; bankAccountId: string } | null
   /** Sin caja abierta en la sede el servidor rechaza efectivo: se deshabilitan Efectivo y Mixto. */
   canReceiveCash?: boolean
 }
@@ -75,6 +77,7 @@ export function POSPaymentModal({
   setMixedRestMethod,
   cardApprovalCode = '',
   setCardApprovalCode,
+  redeban = null,
   canReceiveCash = true,
 }: POSPaymentModalProps) {
   const cashInputRef = useRef<HTMLInputElement>(null)
@@ -91,6 +94,15 @@ export function POSPaymentModal({
   const bankMissing = needsBank && !bankAccountId
   const usesCard = paymentMethod === 'TARJETA' || (paymentMethod === 'MIXTO' && mixedRestMethod === 'TARJETA')
   const approvalMissing = usesCard && cardApprovalCode.trim().length < 4
+  const redebanAccount = redeban?.bankAccountId ? usableAccounts.find((a) => a.id === redeban.bankAccountId) : undefined
+  const lockToRedeban = usesCard && Boolean(redebanAccount)
+
+  // Con el datáfono configurado, los pagos con tarjeta van siempre a la cuenta donde abona Redeban.
+  useEffect(() => {
+    if (isOpen && lockToRedeban && redebanAccount && bankAccountId !== redebanAccount.id) {
+      setBankAccountId?.(redebanAccount.id)
+    }
+  }, [isOpen, lockToRedeban, redebanAccount, bankAccountId, setBankAccountId])
   const isCredit = paymentMethod === 'CREDITO'
   const creditStatus = getCustomerCreditStatus(customer, amountDue)
   const creditBlocked = isCredit && !creditStatus.allowed
@@ -340,7 +352,15 @@ export function POSPaymentModal({
             <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}>
               {usesCard ? 'Cuenta bancaria donde abona Redeban' : 'Cuenta bancaria que recibe el dinero'}
             </label>
-            {usableAccounts.length === 0 ? (
+            {lockToRedeban && redebanAccount ? (
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--navy)' }}>
+                {accountLabel(redebanAccount)}
+                <span style={{ display: 'block', fontSize: 11, fontWeight: 500, color: '#64748b' }}>
+                  Datáfono Redeban{redeban?.terminalId ? ` · Terminal ${redeban.terminalId}` : ''}
+                  {redeban?.merchantCode ? ` · CU ${redeban.merchantCode}` : ''}
+                </span>
+              </div>
+            ) : usableAccounts.length === 0 ? (
               <p style={{ margin: 0, fontSize: 12, color: '#991b1b' }}>
                 No hay cuentas bancarias con subcuenta PUC configurada. Un administrador debe configurarlas en Tesorería.
               </p>

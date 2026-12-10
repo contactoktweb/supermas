@@ -49,10 +49,19 @@ export const inventorySettingsSchema = z
     path: ['criticalLowStockThreshold'],
   })
 
-export const posSettingsSchema = z.object({
-  defaultLocationId: z.string(),
-  autoPrintReceipt: z.boolean(),
-})
+export const posSettingsSchema = z
+  .object({
+    defaultLocationId: z.string(),
+    autoPrintReceipt: z.boolean(),
+    redebanEnabled: z.boolean(),
+    redebanMerchantCode: z.string().trim().max(20).regex(/^[0-9A-Za-z]*$/, 'El código único solo lleva letras y números'),
+    redebanTerminalId: z.string().trim().max(20).regex(/^[0-9A-Za-z]*$/, 'La terminal solo lleva letras y números'),
+    redebanBankAccountId: z.string(),
+  })
+  .refine((v) => !v.redebanEnabled || v.redebanBankAccountId.length > 0, {
+    message: 'Elige la cuenta bancaria donde Redeban abona los pagos con tarjeta',
+    path: ['redebanBankAccountId'],
+  })
 
 export const cashSettingsSchema = z
   .object({

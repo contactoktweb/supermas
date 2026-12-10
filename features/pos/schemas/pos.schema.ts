@@ -1,7 +1,10 @@
 import { z } from 'zod'
 
-/** El POS no recibe tarjeta por ahora (decisión de la empresa). Para habilitarla: POS_CARD_PAYMENTS_ENABLED y migración SQL. */
-export const POS_CARD_PAYMENTS_ENABLED = false
+/**
+ * El POS recibe pagos con tarjeta (datáfono). Se habilitó con la migración 100, que retira el bloqueo
+ * de la 091; el pago con tarjeta pide la cuenta bancaria donde abona el datáfono.
+ */
+export const POS_CARD_PAYMENTS_ENABLED = true
 
 export const posPaymentMethodSchema = z.enum([
   'EFECTIVO',

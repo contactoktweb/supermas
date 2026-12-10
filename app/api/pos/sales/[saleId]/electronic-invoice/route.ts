@@ -14,7 +14,9 @@ import { dianErrorResponse, isUuid, scheduleCustomerDelivery } from '../../../..
 
 export const runtime = 'nodejs'
 
-const POS_INVOICE_PERMISSIONS = ['pos.sell', 'pos.create_sale', 'invoices.create']
+// pos.cash_register es el permiso con el que el cajero vende (fn_execute_pos_sale_with_payments);
+// pos.sell y pos.create_sale no existen en la base de datos y dejaban al cajero sin factura.
+const POS_INVOICE_PERMISSIONS = ['pos.cash_register', 'pos.access', 'invoices.create']
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ saleId: string }> }) {
   try {

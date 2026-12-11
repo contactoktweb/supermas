@@ -163,17 +163,19 @@ export function usePOS() {
           let currentUserId = authUserRes.data?.user?.id || ''
           let currentUserName = authUserRes.data?.user?.email?.split('@')[0] || 'Cajero Operativo'
           let currentUserRole = 'Cajero'
+          let currentIsAdmin = false
 
           if (authUserRes.data?.user) {
             const { data: userProfile } = await supabaseClient
               .from('users')
-              .select('full_name, role_id, roles(name)')
+              .select('full_name, role_id, roles(name, code)')
               .eq('id', authUserRes.data.user.id)
               .maybeSingle()
 
             if (userProfile) {
               currentUserName = userProfile.full_name || currentUserName
               currentUserRole = (userProfile.roles as any)?.name || 'Cajero'
+              currentIsAdmin = ['ADMIN', 'SUPERADMIN'].includes(String((userProfile.roles as any)?.code || ''))
             }
           }
 
@@ -186,6 +188,7 @@ export function usePOS() {
               userId: currentUserId,
               userName: currentUserName,
               userRole: currentUserRole,
+              isAdmin: currentIsAdmin,
               locationId: initialLoc.id,
               locationName: initialLoc.name,
             }))
@@ -685,13 +688,21 @@ export function usePOS() {
     }
   }, [userContext])
 
+  // Un administrador sin turno propio puede trabajar en la caja abierta de un cajero (elige cuál).
+  const [availableCashSessions, setAvailableCashSessions] = useState<POSOpenCashSession[]>([])
+  const preferredSessionRef = useRef<string | null>(null)
+
   const refreshCashSession = useCallback(async () => {
     if (!userContext.userId || !userContext.locationId) return
     try {
       setCashSessionLoading(true)
-      const session = await posService.getOpenCashSession(userContext.locationId, userContext.userId)
+      const { session, available } = await posService.getOpenCashSession(userContext.locationId, userContext.userId, {
+        isAdmin: Boolean(userContext.isAdmin),
+        preferredSessionId: preferredSessionRef.current,
+      })
       if (!isMountedRef.current) return
       setCashSession(session)
+      setAvailableCashSessions(available)
       const registerCode = session?.registerCode || undefined
       // Solo se actualiza si la caja cambió: un objeto nuevo en cada foco disparaba recargas en cascada.
       setUserContext((prev) => (prev.cashRegisterNumber === registerCode ? prev : { ...prev, cashRegisterNumber: registerCode }))
@@ -700,7 +711,15 @@ export function usePOS() {
     } finally {
       if (isMountedRef.current) setCashSessionLoading(false)
     }
-  }, [userContext.userId, userContext.locationId])
+  }, [userContext.userId, userContext.locationId, userContext.isAdmin])
+
+  const selectCashSession = useCallback(
+    (sessionId: string) => {
+      preferredSessionRef.current = sessionId
+      void refreshCashSession()
+    },
+    [refreshCashSession]
+  )
 
   // La caja se abre o cierra en el módulo Cajas (otra pestaña): se revisa al volver al POS.
   useEffect(() => {
@@ -733,6 +752,8 @@ export function usePOS() {
     cashSession,
     cashSessionLoading,
     refreshCashSession,
+    availableCashSessions,
+    selectCashSession,
     // Catalog
     products: visibleProducts,
     totalProducts,

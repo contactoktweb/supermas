@@ -194,6 +194,10 @@ export interface POSOpenCashSession {
   openedAt: string
   /** Terminal del datáfono Redeban de la caja abierta */
   redebanTerminalId?: string | null
+  /** Quién abrió el turno (cuando un administrador trabaja en la caja de un cajero) */
+  ownerName?: string
+  /** true si el turno es del usuario que está en el POS */
+  isOwn?: boolean
 }
 
 export interface POSUserContext {
@@ -204,6 +208,8 @@ export interface POSUserContext {
   locationName: string
   cashRegisterNumber?: string
   permissions: string[]
+  /** Rol ADMIN o SUPERADMIN: puede trabajar en la caja abierta de un cajero */
+  isAdmin?: boolean
 }
 
 export type CashRegisterStatus = 'OPEN' | 'CLOSED' | 'MAINTENANCE'

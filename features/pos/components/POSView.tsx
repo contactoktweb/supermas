@@ -35,6 +35,8 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
     userContext,
     cashSession,
     cashSessionLoading,
+    availableCashSessions,
+    selectCashSession,
     // Catalog
     products,
     totalProducts,
@@ -217,6 +219,8 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
         locationsLoading={locationsLoading}
         cashSession={cashSession}
         cashSessionLoading={cashSessionLoading}
+        availableCashSessions={availableCashSessions}
+        onSelectCashSession={selectCashSession}
         onOpenDailySales={openDailySales}
         onOpenReturn={() => {
           setReturnSaleId(null)

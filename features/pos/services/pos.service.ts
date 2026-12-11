@@ -114,17 +114,33 @@ export class POSService {
    * Obtiene el cliente genérico institucional "Consumidor Final"
    */
   /** Caja abierta del cajero en la sede (la misma que usará el servidor al cobrar en efectivo). */
-  async getOpenCashSession(locationId: string, userId: string): Promise<POSOpenCashSession | null> {
-    if (!locationId || !userId) return null
-    const session = await this.repo.getActiveSession(undefined, locationId, userId)
-    if (!session) return null
-    return {
-      id: session.id,
-      registerCode: session.cash_registers?.code ?? '',
-      registerName: session.cash_registers?.name ?? '',
-      openedAt: session.opening_time,
-      redebanTerminalId: session.cash_registers?.redeban_terminal_id ?? null,
-    }
+  /**
+   * Turno de caja con el que vende el POS: el propio. Si no tiene y es administrador, las cajas
+   * abiertas por cajeros en la sede (solo los administradores pueden trabajar en el turno de otro;
+   * el servidor también lo exige). `preferredSessionId` elige entre varias cajas abiertas.
+   */
+  async getOpenCashSession(
+    locationId: string,
+    userId: string,
+    options: { isAdmin?: boolean; preferredSessionId?: string | null } = {}
+  ): Promise<{ session: POSOpenCashSession | null; available: POSOpenCashSession[] }> {
+    if (!locationId || !userId) return { session: null, available: [] }
+    const map = (s: any): POSOpenCashSession => ({
+      id: s.id,
+      registerCode: s.cash_registers?.code ?? '',
+      registerName: s.cash_registers?.name ?? '',
+      openedAt: s.opening_time,
+      redebanTerminalId: s.cash_registers?.redeban_terminal_id ?? null,
+      ownerName: s.owner?.full_name ?? undefined,
+      isOwn: s.user_id === userId,
+    })
+    const own = await this.repo.getActiveSession(undefined, locationId, userId)
+    if (own) return { session: map(own), available: [map(own)] }
+    if (!options.isAdmin) return { session: null, available: [] }
+
+    const others = (await this.repo.getActiveSessionsAtLocation(locationId)).map(map)
+    const session = others.find((s) => s.id === options.preferredSessionId) ?? others[0] ?? null
+    return { session, available: others }
   }
 
   async getGenericCustomer(): Promise<POSCustomer> {

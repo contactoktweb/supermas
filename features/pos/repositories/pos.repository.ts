@@ -394,6 +394,31 @@ export class POSRepository {
    * Obtiene la sesión activa de caja (cash_sessions) para la ubicación o caja.
    * Con userId solo considera las sesiones de ese cajero (el servidor rechaza sesiones ajenas).
    */
+  /** Turnos abiertos de la sede (de cualquier cajero), para que un administrador elija la caja. */
+  async getActiveSessionsAtLocation(locationId: string): Promise<any[]> {
+    const run = (registerColumns: string) =>
+      supabaseClient
+        .from('cash_sessions')
+        .select(`
+          id,
+          cash_register_id,
+          user_id,
+          status,
+          opening_time,
+          opening_float,
+          owner:users ( full_name ),
+          cash_registers!inner ( ${registerColumns} )
+        `)
+        .eq('status', 'OPEN')
+        .eq('cash_registers.location_id', locationId)
+        .order('opening_time', { ascending: true })
+
+    let { data, error } = await run('id, code, name, location_id, redeban_terminal_id')
+    if (error) ({ data, error } = await run('id, code, name, location_id'))
+    if (error || !data) return []
+    return data as any[]
+  }
+
   async getActiveSession(registerId?: string, locationId?: string, userId?: string): Promise<any | null> {
     const run = (registerColumns: string) => {
       let query = supabaseClient
@@ -405,6 +430,7 @@ export class POSRepository {
           status,
           opening_time,
           opening_float,
+          owner:users ( full_name ),
           cash_registers ( ${registerColumns} )
         `)
         .eq('status', 'OPEN')

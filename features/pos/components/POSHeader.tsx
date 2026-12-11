@@ -14,6 +14,9 @@ interface POSHeaderProps {
   locationsLoading: boolean
   cashSession: POSOpenCashSession | null
   cashSessionLoading: boolean
+  /** Administrador sin turno propio: cajas abiertas por cajeros en la sede */
+  availableCashSessions?: POSOpenCashSession[]
+  onSelectCashSession?: (sessionId: string) => void
   onOpenDailySales: () => void
   /** Devolución de una venta del POS (pide el código del encargado) */
   onOpenReturn?: () => void
@@ -43,6 +46,8 @@ export function POSHeader({
   locationsLoading,
   cashSession,
   cashSessionLoading,
+  availableCashSessions = [],
+  onSelectCashSession,
   onOpenDailySales,
   onOpenReturn,
   onToggleFullscreen,
@@ -94,10 +99,35 @@ export function POSHeader({
 
         {cashSessionLoading ? (
           <span className="pos-header-cash is-loading">Verificando caja…</span>
+        ) : cashSession && cashSession.isOwn === false && availableCashSessions.length > 1 && onSelectCashSession ? (
+          // Administrador en la caja de un cajero: elige cuál de las cajas abiertas de la sede usar.
+          <span className="pos-header-cash is-open" title="Caja abierta por un cajero (solo administradores)">
+            <i aria-hidden="true" />
+            <SelectField
+              value={cashSession.id}
+              size="sm"
+              aria-label="Caja abierta con la que vendes"
+              onChange={onSelectCashSession}
+            >
+              {availableCashSessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {(s.registerCode || s.registerName) + (s.ownerName ? ` · de ${s.ownerName}` : '')}
+                </option>
+              ))}
+            </SelectField>
+          </span>
         ) : cashSession ? (
-          <span className="pos-header-cash is-open" title={`${cashSession.registerName} abierta`}>
+          <span
+            className="pos-header-cash is-open"
+            title={
+              cashSession.isOwn === false
+                ? `${cashSession.registerName} abierta por ${cashSession.ownerName || 'otro cajero'} (solo administradores)`
+                : `${cashSession.registerName} abierta`
+            }
+          >
             <i aria-hidden="true" />
             {cashSession.registerCode || cashSession.registerName}
+            {cashSession.isOwn === false && cashSession.ownerName ? ` · de ${cashSession.ownerName}` : ''}
           </span>
         ) : (
           <Link href="/cajas" className="pos-header-cash is-closed" title="Solo transferencias hasta abrir la caja">

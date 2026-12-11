@@ -70,6 +70,14 @@ function mapCustomerRow(c: any): POSCustomer {
   }
 }
 
+/** Ids por consulta de existencias (van en la URL de PostgREST). */
+const STOCK_IDS_CHUNK = 150
+
+/** Valor entre comillas dobles para filtros .or() de PostgREST (admite comas y puntos). */
+function quotePostgrestValue(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
 export class POSRepository {
   /**
    * Valida y consume un código de autorización de un solo uso (fn_pos_use_authorization_code, 099)
@@ -179,16 +187,22 @@ export class POSRepository {
       return { products: [], total: count ?? 0 }
     }
 
-    // Existencias de la bodega solo para los productos de esta página
+    // Existencias de la bodega solo para los productos de esta página. Los ids van en la URL:
+    // en bloques de 150 para no pasar el largo máximo (con 1000 ids la consulta fallaba y todo
+    // quedaba con existencia 0 → "Existencia insuficiente" al escanear).
     const ids = (rawProducts as any[]).map((p) => p.id)
     const stockMap = new Map<string, number>()
-    if (ids.length > 0) {
+    for (let i = 0; i < ids.length; i += STOCK_IDS_CHUNK) {
+      const chunk = ids.slice(i, i + STOCK_IDS_CHUNK)
       const { data: rawStock, error: stockErr } = await supabaseClient
         .from('stock_levels')
         .select('product_id, quantity, reserved_quantity')
         .eq('location_id', locationId)
-        .in('product_id', ids)
-      if (stockErr) console.error('Error al consultar stock_levels para POS:', stockErr)
+        .in('product_id', chunk)
+      if (stockErr) {
+        console.error('Error al consultar stock_levels para POS:', stockErr)
+        throw new Error('No fue posible consultar las existencias. Intenta de nuevo.')
+      }
       for (const sl of rawStock || []) {
         const available = Math.max(0, Number(sl.quantity || 0) - Number(sl.reserved_quantity || 0))
         stockMap.set(sl.product_id, available)
@@ -236,15 +250,37 @@ export class POSRepository {
   /**
    * Búsqueda por código de barras o SKU exacto para lector óptico
    */
+  /**
+   * Producto por código de barras o SKU exacto, con su existencia en la bodega.
+   * Consulta solo ese producto (antes cargaba todo el catálogo).
+   */
   async findByBarcodeOrSku(code: string, locationId: string): Promise<POSProduct | null> {
-    const clean = code.trim().toLowerCase()
+    const clean = code.trim()
     if (!clean) return null
 
-    const products = await this.getProductsForLocation(locationId)
+    const { data, error } = await supabaseClient
+      .from('products')
+      .select('id')
+      .eq('is_active', true)
+      .or(`barcode.eq.${quotePostgrestValue(clean)},sku.ilike.${quotePostgrestValue(clean.replace(/[%_]/g, ''))}`)
+      .limit(2)
+    if (error) {
+      console.error('Error al buscar producto por código en POS:', error)
+      throw new Error('No fue posible buscar el producto. Intenta de nuevo.')
+    }
+    const rows = (data as any[]) || []
+    if (rows.length === 0) return null
+
+    const { products } = await this.searchProductsForLocation(locationId, {
+      productIds: rows.map((r) => r.id),
+      pageSize: rows.length,
+    })
+    const lower = clean.toLowerCase()
     return (
-      products.find(
-        (p) => p.barcode.toLowerCase() === clean || p.sku.toLowerCase() === clean
-      ) || null
+      products.find((p) => p.barcode.toLowerCase() === lower) ||
+      products.find((p) => p.sku.toLowerCase() === lower) ||
+      products[0] ||
+      null
     )
   }
 

@@ -30,17 +30,18 @@ export const posThermalTicketStyles = `
   .tk-thanks { font-weight: 800; font-size: 11.5px; }
 `
 
-export const THERMAL_PAGE_MARGIN_MM = { vertical: 2, horizontal: 4 }
-
-/** Tamaño de hoja para el rollo: ancho fijo y alto del contenido (los navegadores no aceptan alto "auto"). */
-export function thermalTicketPageRule(contentHeightMm: number): string {
-  const height = Math.ceil(contentHeightMm + THERMAL_PAGE_MARGIN_MM.vertical * 2)
-  return `@page { size: ${THERMAL_PAPER_WIDTH_MM}mm ${height}mm; margin: ${THERMAL_PAGE_MARGIN_MM.vertical}mm ${THERMAL_PAGE_MARGIN_MM.horizontal}mm; }`
-}
+/**
+ * Hoja de impresión: sin tamaño fijo, para que se use el papel configurado en la impresora térmica
+ * (rollo de 80 mm). Un tamaño fijo que no coincida con el del controlador de la impresora hace que
+ * Chrome reduzca la tirilla y la centre en la hoja (sale diminuta). Sin márgenes del navegador.
+ */
+export const THERMAL_PRINT_PAGE_RULE = `@page { margin: 0; }`
 
 /** Hoja que se manda a la impresora: solo la tirilla y sin márgenes del navegador. */
 export const thermalTicketPrintPageStyles = `
   html, body { margin: 0; padding: 0; background: #fff; }
+  body { padding: 2mm 0 6mm; }
+  .tk { margin: 0 auto; }
   .tk-logo { filter: grayscale(1) contrast(1.4); }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 `

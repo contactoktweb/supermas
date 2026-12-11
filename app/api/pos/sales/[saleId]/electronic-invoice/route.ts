@@ -11,6 +11,7 @@ import { AuthError, requireServerUser, requireAnyPermission } from '@/lib/auth/s
 import { createAdminClient } from '@/lib/supabase/admin'
 import { DianOrchestratorService } from '@/features/invoices/services/dian/dian-orchestrator.service'
 import { dianErrorResponse, isUuid, scheduleCustomerDelivery } from '../../../../dian/_shared'
+import { isPosSale } from '../../../_shared/pos-sale'
 
 export const runtime = 'nodejs'
 
@@ -32,14 +33,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ sal
       .eq('id', saleId)
       .maybeSingle()
     if (!sale) throw new AuthError('Venta no encontrada o sin acceso desde su sede.', 403)
-    if (!sale.cash_session_id) {
-      return NextResponse.json({ success: false, error: 'La venta no se hizo en el POS.' }, { status: 400 })
-    }
     if (sale.seller_user_id !== user.userId && !user.isAdmin && !(await user.can('invoices.create'))) {
       throw new AuthError('Solo quien hizo la venta puede facturarla desde el POS.', 403)
     }
 
     const admin = createAdminClient()
+    // Las ventas del POS con transferencia o tarjeta pueden no tener turno de caja.
+    if (!(await isPosSale(admin, sale))) {
+      return NextResponse.json({ success: false, error: 'La venta no se hizo en el POS.' }, { status: 400 })
+    }
     const orchestrator = new DianOrchestratorService()
     const actor = { userId: user.userId, companyId: user.companyId }
 

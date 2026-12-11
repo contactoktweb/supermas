@@ -19,6 +19,7 @@ import { AuthError, requireServerUser, requireAnyPermission } from '@/lib/auth/s
 import { createAdminClient } from '@/lib/supabase/admin'
 import { DianOrchestratorService } from '@/features/invoices/services/dian/dian-orchestrator.service'
 import { dianErrorResponse, isUuid, scheduleCustomerDelivery } from '../../../../dian/_shared'
+import { isPosSale } from '../../../_shared/pos-sale'
 
 export const runtime = 'nodejs'
 
@@ -66,10 +67,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ sal
       .eq('id', saleId)
       .maybeSingle()
     if (!sale) throw new AuthError('Venta no encontrada o sin acceso desde su sede.', 403)
-    if (!sale.cash_session_id) return fail('VALIDATION', 'La venta no se hizo en el POS.', 400)
     if (sale.status === 'CANCELLED') return fail('VALIDATION', 'La venta está anulada.', 400)
 
     const admin = createAdminClient()
+    if (!(await isPosSale(admin, sale))) return fail('VALIDATION', 'La venta no se hizo en el POS.', 400)
 
     const { data: invoice } = await admin
       .from('electronic_invoices')

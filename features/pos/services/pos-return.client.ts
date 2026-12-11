@@ -69,14 +69,16 @@ export class POSReturnError extends Error {
 const customerName = (c: any) =>
   c ? c.company_name || `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Consumidor Final' : 'Consumidor Final'
 
-/** Ventas del POS por número (VTA-…), las más recientes primero. */
+/**
+ * Ventas por número (VTA-…), las más recientes primero. No se filtra por turno de caja: las ventas
+ * del POS con transferencia o tarjeta pueden no tenerlo; el servidor confirma que sean del POS.
+ */
 export async function searchPOSSales(term: string): Promise<POSReturnSaleOption[]> {
   const q = term.trim().replace(/[%_,()]/g, '')
   if (!q) return []
   const { data, error } = await supabaseClient
     .from('sales')
     .select('id, sale_number, created_at, total_amount, customer:customers ( first_name, last_name, company_name )')
-    .not('cash_session_id', 'is', null)
     .ilike('sale_number', `%${q}%`)
     .order('created_at', { ascending: false })
     .limit(10)

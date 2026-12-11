@@ -1,18 +1,16 @@
 import {
   posThermalTicketStyles,
   THERMAL_PAPER_WIDTH_MM,
-  thermalTicketPageRule,
+  THERMAL_PRINT_PAGE_RULE,
   thermalTicketPrintPageStyles,
 } from '../components/ticket/posThermalTicketStyles'
 
 const IMAGE_LOAD_TIMEOUT_MS = 3000
 const IFRAME_CLEANUP_DELAY_MS = 1000
-const MM_PER_CSS_PX = 25.4 / 96
 
 /**
- * Imprime solo la tirilla en un documento aislado (iframe oculto) con el tamaño del rollo térmico.
- * Imprimir la página completa sale en blanco o en hoja carta: las reglas de impresión globales
- * ocultan todo lo que no sea `.print-area` y el navegador usa el papel por defecto.
+ * Imprime solo la tirilla en un documento aislado (iframe oculto), del ancho del rollo térmico y en
+ * el papel que tenga configurado la impresora (sin forzar un tamaño de hoja que Chrome reduciría).
  */
 export async function printThermalTicket(ticket: HTMLElement): Promise<void> {
   const iframe = document.createElement('iframe')
@@ -41,11 +39,8 @@ export async function printThermalTicket(ticket: HTMLElement): Promise<void> {
     return waitForImages(doc)
   }
 
-  // Primero se mide el alto real de la tirilla y luego se reescribe con ese tamaño de hoja:
-  // los navegadores ignoran un @page agregado después de cargar el documento.
-  await writeDocument('')
-  const ticketHeightPx = doc.body.firstElementChild?.getBoundingClientRect().height ?? doc.body.scrollHeight
-  await writeDocument(thermalTicketPageRule(ticketHeightPx * MM_PER_CSS_PX))
+  // Sin tamaño de hoja fijo: se imprime en el papel de la impresora térmica, al 100 % y desde arriba.
+  await writeDocument(THERMAL_PRINT_PAGE_RULE)
 
   const cleanup = () => setTimeout(() => iframe.remove(), IFRAME_CLEANUP_DELAY_MS)
   win.addEventListener('afterprint', cleanup, { once: true })

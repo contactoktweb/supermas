@@ -21,7 +21,7 @@ type TicketState =
   | { status: 'invoicing' }
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; data: CustomerReceiptData; invoiceError: string | null }
+  | { status: 'ready'; data: CustomerReceiptData; invoiceError: string | null; invoicePending: string | null }
 
 export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
   isOpen,
@@ -43,8 +43,18 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
     const build = async () => {
       setState({ status: 'invoicing' })
       let invoiceError: string | null = null
+      let invoicePending: string | null = null
       try {
-        await dianApiClient.emitPosSale(saleId)
+        const res = await dianApiClient.emitPosSale(saleId)
+        // La factura tiene número y CUFE pero la DIAN no la aceptó (sin respuesta, rechazo, configuración).
+        if (res.dianStatus !== 'ACCEPTED') {
+          invoicePending =
+            res.transmissionState === 'COMMUNICATION_ERROR'
+              ? 'La DIAN no respondió. La factura conserva su número y CUFE.'
+              : res.dianStatus === 'REJECTED'
+                ? `La DIAN rechazó la factura: ${res.message || 'revise el detalle en Facturación.'}`
+                : res.message || 'La factura aún no está aceptada por la DIAN.'
+        }
       } catch (e: unknown) {
         invoiceError = e instanceof Error ? e.message : 'No se pudo emitir la factura electrónica.'
       }
@@ -52,7 +62,11 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
       setState({ status: 'loading' })
       const data = await customerReceiptService.getBySaleId(saleId, { cashReceived })
       if (!alive) return
-      setState(data ? { status: 'ready', data, invoiceError } : { status: 'error', message: 'No se encontró la venta para armar la tirilla.' })
+      setState(
+        data
+          ? { status: 'ready', data, invoiceError, invoicePending }
+          : { status: 'error', message: 'No se encontró la venta para armar la tirilla.' }
+      )
     }
     build().catch((e: unknown) => {
       if (alive) setState({ status: 'error', message: e instanceof Error ? e.message : 'No se pudo cargar la tirilla.' })
@@ -148,6 +162,20 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
             >
               <AppIcon name="alertTriangle" size={16} />
               <span style={{ flex: 1 }}>No se emitió la factura electrónica: {state.invoiceError}</span>
+              <button type="button" className="outline-button" onClick={() => setAttempt((n) => n + 1)} style={{ height: 32, fontSize: 12, fontWeight: 700 }}>
+                Reintentar
+              </button>
+            </div>
+          )}
+          {state.status === 'ready' && !state.invoiceError && state.invoicePending && (
+            <div
+              role="status"
+              style={{ marginBottom: 10, padding: '10px 12px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10 }}
+            >
+              <AppIcon name="alertTriangle" size={16} />
+              <span style={{ flex: 1 }}>
+                {state.invoicePending} Puedes reintentar ahora o después desde Facturación → Reenviar pendientes.
+              </span>
               <button type="button" className="outline-button" onClick={() => setAttempt((n) => n + 1)} style={{ height: 32, fontSize: 12, fontWeight: 700 }}>
                 Reintentar
               </button>

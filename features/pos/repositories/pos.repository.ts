@@ -463,9 +463,14 @@ export class POSRepository {
     const companyId = await this.resolveCompanyId()
     const sellerUserId = await this.resolveUserId(input.sellerId)
 
-    // Sesión de caja abierta del propio cajero en esta sede (null si no tiene: transferencia sin caja)
-    const activeSession = await this.getActiveSession(undefined, input.locationId, sellerUserId)
-    const sessionId = activeSession?.id || null
+    // Turno de caja: el que eligió el POS (un administrador puede vender en la caja de un cajero;
+    // el servidor lo valida). Si no viene, el turno propio del cajero en esta sede (null si no tiene:
+    // transferencia o tarjeta con la caja cerrada).
+    let sessionId: string | null = input.cashSessionId || null
+    if (!sessionId) {
+      const activeSession = await this.getActiveSession(undefined, input.locationId, sellerUserId)
+      sessionId = activeSession?.id || null
+    }
 
     const { data: rpcResult, error: rpcErr } = await supabaseClient.rpc('fn_execute_pos_sale_with_payments', {
       p_company_id: companyId,

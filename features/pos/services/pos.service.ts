@@ -435,6 +435,7 @@ export class POSService {
       sellerId: user.userId,
       notes: validated.notes,
       idempotencyKey,
+      cashSessionId: validated.cashSessionId ?? null,
       items: processedLines.map((l) => ({
         productId: l.productId,
         quantity: l.quantity,

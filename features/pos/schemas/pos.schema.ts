@@ -45,6 +45,8 @@ export const posSalePayloadSchema = z.object({
     .trim()
     .regex(/^[0-9A-Za-z]{4,12}$/, 'El número de aprobación del datáfono debe tener entre 4 y 12 caracteres.')
     .optional(),
+  /** Turno de caja con el que vende el POS (el servidor valida que sea del cajero o de un administrador) */
+  cashSessionId: z.string().uuid().optional(),
   /** Clave del intento de cobro (UUID): se repite en los reintentos para no duplicar la venta */
   idempotencyKey: z.string().uuid('Clave de cobro inválida').optional(),
 })

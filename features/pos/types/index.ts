@@ -32,6 +32,8 @@ export interface POSExecuteSaleInput {
   sellerId: string
   notes?: string
   idempotencyKey: string
+  /** Turno de caja elegido en el POS; si no viene, se usa el turno propio del vendedor */
+  cashSessionId?: string | null
   items: Array<{
     productId: string
     quantity: number
@@ -126,6 +128,8 @@ export interface POSSalePayload {
   mixedRestMethod?: 'TARJETA' | 'TRANSFERENCIA'
   /** Número de aprobación del voucher del datáfono Redeban */
   cardApprovalCode?: string
+  /** Turno de caja con el que vende el POS (el propio o, si es administrador, el de un cajero) */
+  cashSessionId?: string
   /** Clave del intento de cobro (UUID). Se reutiliza en los reintentos hasta que la venta se confirme. */
   idempotencyKey?: string
   items: Array<{

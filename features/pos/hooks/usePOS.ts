@@ -639,6 +639,7 @@ export function usePOS() {
           mixedCashAmount: paymentMethod === 'MIXTO' ? mixedCashAmount : undefined,
           mixedRestMethod: paymentMethod === 'MIXTO' ? mixedRestMethod : undefined,
           cardApprovalCode: cardApprovalCode.trim() || undefined,
+          cashSessionId: cashSession?.id,
           idempotencyKey: checkoutKeyRef.current,
           items: cart.map((i) => ({
             productId: i.productId,

@@ -117,6 +117,9 @@ export const POSThermalTicket = forwardRef<HTMLDivElement, POSThermalTicketProps
             </p>
           )}
           {fiscal.validatedAt && <p>Validación DIAN: {fiscal.validatedAt}</p>}
+          {!fiscal.isAccepted && fiscal.cufe && (
+            <p className="tk-strong">Documento en proceso de validación ante la DIAN.</p>
+          )}
           {qr && (
             <div className="tk-qr" role="img" aria-label="Código QR de consulta del documento en la DIAN" dangerouslySetInnerHTML={{ __html: qr }} />
           )}

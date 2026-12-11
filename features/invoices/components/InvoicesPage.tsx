@@ -13,6 +13,7 @@ import { DIANXmlModal } from './DIANXmlModal'
 import { useInvoices } from '../hooks/useInvoices'
 import { Invoice } from '../types'
 import { useDocumentSearchParam } from '@/hooks/useDocumentSearchParam'
+import { ResendPendingInvoicesButton } from './ResendPendingInvoicesButton'
 
 interface InvoicesPageProps {
   onNavigate?: (view: string) => void
@@ -170,6 +171,12 @@ export function InvoicesPage({ onNavigate }: InvoicesPageProps) {
         </div>
 
         <div className="heading-actions">
+          <ResendPendingInvoicesButton
+            onDone={() => {
+              refreshInvoices()
+              refreshStats()
+            }}
+          />
           <button
             type="button"
             className="outline-button"

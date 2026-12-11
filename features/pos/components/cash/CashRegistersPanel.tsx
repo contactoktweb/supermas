@@ -17,6 +17,8 @@ interface CashRegistersPanelProps {
   onRecordMovement: (session: CashSession) => void
   onCloseSession: (session: CashSession) => void
   canOperateSession: (session: CashSession) => boolean
+  canManageTerminal?: boolean
+  onSaveTerminal?: (register: CashRegister, terminalId: string) => Promise<void>
 }
 
 export function CashRegistersPanel({
@@ -28,6 +30,8 @@ export function CashRegistersPanel({
   onRecordMovement,
   onCloseSession,
   canOperateSession,
+  canManageTerminal,
+  onSaveTerminal,
 }: CashRegistersPanelProps) {
   if (loading) {
     return (
@@ -78,6 +82,8 @@ export function CashRegistersPanel({
             onRecordMovement={onRecordMovement}
             onCloseSession={onCloseSession}
             canOperateSession={canOperateSession}
+            canManageTerminal={canManageTerminal}
+            onSaveTerminal={onSaveTerminal}
           />
         </li>
       ))}

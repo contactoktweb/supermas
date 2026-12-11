@@ -123,6 +123,7 @@ export class POSService {
       registerCode: session.cash_registers?.code ?? '',
       registerName: session.cash_registers?.name ?? '',
       openedAt: session.opening_time,
+      redebanTerminalId: session.cash_registers?.redeban_terminal_id ?? null,
     }
   }
 

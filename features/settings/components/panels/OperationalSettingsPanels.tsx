@@ -125,7 +125,7 @@ export function POSSettingsPanel({ value, locations, isSaving, onSave }: POSPane
               />
             )}
           </SettingsField>
-          <SettingsField label="Terminal" hint="Número de terminal del datáfono.">
+          <SettingsField label="Terminal general" hint="Solo si una caja no tiene su datáfono asignado en Cajas.">
             {(id) => (
               <SettingsTextInput
                 id={id}
@@ -150,6 +150,7 @@ export function POSSettingsPanel({ value, locations, isSaving, onSave }: POSPane
           )}
         </SettingsField>
         <SettingsNotice>
+          Cada caja tiene su propio datáfono: asígnale la terminal en Cajas (tarjeta de la caja → Datáfono → Asignar).
           El POS no se conecta directamente al aparato: para que el monto viaje solo al datáfono hace falta el kit de
           integración de caja de Redeban.
         </SettingsNotice>

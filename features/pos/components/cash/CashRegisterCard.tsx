@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useState } from 'react'
 import { AppIcon } from '@/components/ui/Icon'
 import type { CashRegister, CashRegisterStatus, CashSession } from '../../types'
 import { REDUCED_MOTION_CLASS, formatCOP, formatTime } from './cashUi'
@@ -20,6 +20,9 @@ interface CashRegisterCardProps {
   onCloseSession: (session: CashSession) => void
   /** Solo el cajero dueño del turno o un administrador registra movimientos y cierra. */
   canOperateSession: (session: CashSession) => boolean
+  /** Administrador o encargado de cajas: asigna el datáfono Redeban de la caja */
+  canManageTerminal?: boolean
+  onSaveTerminal?: (register: CashRegister, terminalId: string) => Promise<void>
 }
 
 export function CashRegisterCard({
@@ -30,7 +33,28 @@ export function CashRegisterCard({
   onRecordMovement,
   onCloseSession,
   canOperateSession,
+  canManageTerminal = false,
+  onSaveTerminal,
 }: CashRegisterCardProps) {
+  const [editingTerminal, setEditingTerminal] = useState(false)
+  const [terminalDraft, setTerminalDraft] = useState('')
+  const [savingTerminal, setSavingTerminal] = useState(false)
+  const [terminalError, setTerminalError] = useState<string | null>(null)
+
+  const saveTerminal = async () => {
+    if (!onSaveTerminal) return
+    setSavingTerminal(true)
+    setTerminalError(null)
+    try {
+      await onSaveTerminal(register, terminalDraft)
+      setEditingTerminal(false)
+    } catch (err) {
+      setTerminalError(err instanceof Error ? err.message : 'No fue posible guardar la terminal.')
+    } finally {
+      setSavingTerminal(false)
+    }
+  }
+
   const status = STATUS_BADGE[register.currentStatus] ?? STATUS_BADGE.CLOSED
   const isOpen = register.currentStatus === 'OPEN'
 
@@ -72,6 +96,66 @@ export function CashRegisterCard({
           <AppIcon name="warehouse" size={13} />
           <span>{register.locationName || 'Sede sin nombre'}</span>
         </p>
+
+        {editingTerminal ? (
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-semibold text-gray-600" htmlFor={`terminal-${register.id}`}>
+              Terminal del datáfono Redeban (TER del voucher)
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                id={`terminal-${register.id}`}
+                value={terminalDraft}
+                onChange={(e) => setTerminalDraft(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 20).toUpperCase())}
+                placeholder="Ej. AEGZZ088"
+                className="flex-1 min-w-0 h-8 px-2 rounded-md border border-gray-300 text-xs font-mono font-bold"
+                autoFocus
+              />
+              <button type="button" className="primary-button compact" onClick={saveTerminal} disabled={savingTerminal}>
+                {savingTerminal ? '…' : 'Guardar'}
+              </button>
+              <button
+                type="button"
+                className="outline-button compact"
+                onClick={() => setEditingTerminal(false)}
+                disabled={savingTerminal}
+              >
+                Cancelar
+              </button>
+            </div>
+            <p className="text-[11px] text-gray-500">Déjalo vacío y guarda para quitar el datáfono de esta caja.</p>
+            {terminalError && (
+              <p role="alert" className="text-[11px] text-red-700">
+                {terminalError}
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="flex items-center gap-1.5 text-xs text-gray-500">
+            <AppIcon name="creditCard" size={13} />
+            <span>
+              Datáfono:{' '}
+              {register.redebanTerminalId ? (
+                <b className="font-mono text-gray-800">{register.redebanTerminalId}</b>
+              ) : (
+                'sin asignar'
+              )}
+            </span>
+            {canManageTerminal && onSaveTerminal && (
+              <button
+                type="button"
+                className="ml-auto text-[11px] font-semibold text-blue-700 hover:underline"
+                onClick={() => {
+                  setTerminalDraft(register.redebanTerminalId || '')
+                  setTerminalError(null)
+                  setEditingTerminal(true)
+                }}
+              >
+                {register.redebanTerminalId ? 'Cambiar' : 'Asignar'}
+              </button>
+            )}
+          </p>
+        )}
 
         {isOpen && activeSession && (
           <dl className="text-xs bg-emerald-50/60 border border-emerald-100 rounded-lg p-3 space-y-1.5">

@@ -784,7 +784,10 @@ export function usePOS() {
     setMixedRestMethod,
     cardApprovalCode,
     setCardApprovalCode,
-    redeban,
+    // La terminal es la del datáfono de la caja abierta; si la caja no tiene, la general.
+    redeban: redeban
+      ? { ...redeban, terminalId: cashSession?.redebanTerminalId || redeban.terminalId }
+      : null,
     paymentLoading,
     paymentError,
     handleProcessSale,

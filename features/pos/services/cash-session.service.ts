@@ -67,6 +67,10 @@ export class CashSessionService {
     return this.repository.getOpeningKey()
   }
 
+  async setRegisterTerminal(registerId: string, terminalId: string): Promise<string | null> {
+    return this.repository.setRegisterTerminal(registerId, terminalId.trim().toUpperCase())
+  }
+
   async generateAuthorizationCode(): Promise<POSAuthorizationCode> {
     return this.repository.generateAuthorizationCode()
   }

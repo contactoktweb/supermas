@@ -395,27 +395,27 @@ export class POSRepository {
    * Con userId solo considera las sesiones de ese cajero (el servidor rechaza sesiones ajenas).
    */
   async getActiveSession(registerId?: string, locationId?: string, userId?: string): Promise<any | null> {
-    let query = supabaseClient
-      .from('cash_sessions')
-      .select(`
-        id,
-        cash_register_id,
-        user_id,
-        status,
-        opening_time,
-        opening_float,
-        cash_registers ( id, code, name, location_id )
-      `)
-      .eq('status', 'OPEN')
-
-    if (registerId) {
-      query = query.eq('cash_register_id', registerId)
-    }
-    if (userId) {
-      query = query.eq('user_id', userId)
+    const run = (registerColumns: string) => {
+      let query = supabaseClient
+        .from('cash_sessions')
+        .select(`
+          id,
+          cash_register_id,
+          user_id,
+          status,
+          opening_time,
+          opening_float,
+          cash_registers ( ${registerColumns} )
+        `)
+        .eq('status', 'OPEN')
+      if (registerId) query = query.eq('cash_register_id', registerId)
+      if (userId) query = query.eq('user_id', userId)
+      return query
     }
 
-    const { data, error } = await query
+    let { data, error } = await run('id, code, name, location_id, redeban_terminal_id')
+    // Sin la migración 103 la columna no existe: se consulta sin ella para no mostrar "Caja cerrada".
+    if (error) ({ data, error } = await run('id, code, name, location_id'))
 
     if (error || !data || data.length === 0) return null
 

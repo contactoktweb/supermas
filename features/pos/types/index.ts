@@ -192,6 +192,8 @@ export interface POSOpenCashSession {
   registerCode: string
   registerName: string
   openedAt: string
+  /** Terminal del datáfono Redeban de la caja abierta */
+  redebanTerminalId?: string | null
 }
 
 export interface POSUserContext {
@@ -218,6 +220,8 @@ export interface CashRegister {
   currentStatus: CashRegisterStatus
   createdAt: string
   activeSessionId?: string | null
+  /** Terminal del datáfono Redeban de esta caja (TER del voucher) */
+  redebanTerminalId?: string | null
 }
 
 export interface CashSession {

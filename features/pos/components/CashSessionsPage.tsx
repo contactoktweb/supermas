@@ -301,6 +301,11 @@ export function CashSessionsPage() {
             onRecordMovement={setSessionForMovement}
             onCloseSession={openCloseModal}
             canOperateSession={canOperateSession}
+            canManageTerminal={canViewOpeningKey}
+            onSaveTerminal={async (register, terminalId) => {
+              await cashSessionService.setRegisterTerminal(register.id, terminalId)
+              await loadData()
+            }}
           />
         ) : (
           <CashSessionsHistoryTable loading={loading} sessions={sessions} />

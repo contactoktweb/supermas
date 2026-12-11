@@ -22,26 +22,32 @@ export class CashSessionRepository {
    * Obtiene el listado de cajas registradoras de la empresa
    */
   async getCashRegisters(locationId?: string): Promise<CashRegister[]> {
-    let query = supabaseClient
-      .from('cash_registers')
-      .select(`
-        id,
-        company_id,
-        location_id,
-        code,
-        name,
-        current_status,
-        created_at,
-        locations ( name ),
-        cash_sessions ( id, status )
-      `)
-      .order('code', { ascending: true })
+    const run = (withTerminal: boolean) => {
+      let query = supabaseClient
+        .from('cash_registers')
+        .select(`
+          id,
+          company_id,
+          location_id,
+          code,
+          name,
+          current_status,
+          ${withTerminal ? 'redeban_terminal_id,' : ''}
+          created_at,
+          locations ( name ),
+          cash_sessions ( id, status )
+        `)
+        .order('code', { ascending: true })
 
-    if (locationId && locationId !== 'ALL') {
-      query = query.eq('location_id', locationId)
+      if (locationId && locationId !== 'ALL') {
+        query = query.eq('location_id', locationId)
+      }
+      return query
     }
 
-    const { data, error } = await query
+    let { data, error } = await run(true)
+    // Sin la migración 103 la columna no existe: se consulta sin ella.
+    if (error) ({ data, error } = await run(false))
     if (error || !data) {
       console.error('Error al consultar cajas registradoras:', error)
       return []
@@ -59,6 +65,7 @@ export class CashSessionRepository {
         currentStatus: row.current_status,
         createdAt: row.created_at,
         activeSessionId: activeSession?.id || null,
+        redebanTerminalId: row.redeban_terminal_id || null,
       }
     })
   }
@@ -197,6 +204,16 @@ export class CashSessionRepository {
   /**
    * Clave de apertura del día (solo para quien tenga pos.opening_key o sea administrador)
    */
+  /** Asigna (o quita, con vacío) la terminal del datáfono Redeban de una caja (migración 103). */
+  async setRegisterTerminal(registerId: string, terminalId: string): Promise<string | null> {
+    const { data, error } = await supabaseClient.rpc('fn_set_cash_register_terminal', {
+      p_register_id: registerId,
+      p_terminal_id: terminalId,
+    })
+    if (error) throw new Error(error.message || 'No fue posible guardar la terminal.')
+    return data?.redeban_terminal_id ?? null
+  }
+
   /** Genera un código de autorización POS de un solo uso (fn_pos_generate_authorization_code, 099). */
   async generateAuthorizationCode(): Promise<POSAuthorizationCode> {
     const { data, error } = await supabaseClient.rpc('fn_pos_generate_authorization_code')

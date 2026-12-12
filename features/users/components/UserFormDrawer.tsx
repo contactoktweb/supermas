@@ -12,6 +12,11 @@ import { PasswordStrengthMeter } from '@/features/auth/components/PasswordStreng
 import { SelectField } from '@/components/ui/SelectField'
 import { displayLabel, LOCATION_TYPE_LABELS } from '@/lib/labels/display-labels'
 
+/** Roles que cobran en el POS y tienen caja asignada. */
+const POS_REGISTER_ROLES: string[] = ['FACTURACION_POS', 'CASHIER', 'ENCARGADA_VENTA', 'POINT_ADMIN']
+/** Roles para los que la caja es obligatoria. */
+const REGISTER_REQUIRED_ROLES: string[] = ['FACTURACION_POS', 'CASHIER', 'ENCARGADA_VENTA']
+
 interface UserFormDrawerProps {
   isOpen: boolean
   onClose: () => void
@@ -45,6 +50,8 @@ export function UserFormDrawer({
   const trimmedPassword = password.trim()
 
   const [cashRegisters, setCashRegisters] = useState<Array<{ id: string; code: string; name: string; locationId: string; status: string }>>([])
+  // Caja → usuario activo que la tiene (una caja es de una sola persona)
+  const [registerOwners, setRegisterOwners] = useState<Record<string, { userId: string; name: string }>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -59,6 +66,18 @@ export function UserFormDrawer({
         .catch((err) => {
           console.error('Error al cargar cajas registradoras:', err)
         })
+      userService
+        .list({ status: 'ACTIVE' })
+        .then((list) => {
+          const owners: Record<string, { userId: string; name: string }> = {}
+          for (const u of list) {
+            if (u.assignedCashRegisterId && u.status === 'ACTIVE') {
+              owners[u.assignedCashRegisterId] = { userId: u.id, name: u.name }
+            }
+          }
+          setRegisterOwners(owners)
+        })
+        .catch(() => setRegisterOwners({}))
     }
   }, [isOpen])
 
@@ -115,6 +134,15 @@ export function UserFormDrawer({
   const availableRegistersForLocation = cashRegisters.filter(
     (cr) => cr.locationId === activeLocationId
   )
+  // Roles que cobran en el POS: se les asigna su caja
+  const usesCashRegister = POS_REGISTER_ROLES.includes(role)
+  const registerRequired = REGISTER_REQUIRED_ROLES.includes(role)
+  const registersInSelectedLocations = cashRegisters.filter((cr) => selectedLocations.includes(cr.locationId))
+  /** Quién tiene la caja (si es otra persona distinta del usuario que se edita). */
+  const registerTakenBy = (registerId: string) => {
+    const owner = registerOwners[registerId]
+    return owner && owner.userId !== initialData?.id ? owner.name : null
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -146,6 +174,24 @@ export function UserFormDrawer({
     if (selectedLocations.length === 0) {
       setErrorMessage('Debes asignar al menos una sede o bodega al colaborador.')
       return
+    }
+
+    // Caja asignada: obligatoria para quien cobra en el POS y no repetida entre usuarios
+    if (registerRequired && !assignedCashRegisterId) {
+      setErrorMessage('Debes seleccionar la caja registradora asignada a este usuario.')
+      return
+    }
+    if (usesCashRegister && assignedCashRegisterId) {
+      const takenBy = registerTakenBy(assignedCashRegisterId)
+      if (takenBy) {
+        setErrorMessage(`Esa caja ya está asignada a ${takenBy}. Elige otra caja.`)
+        return
+      }
+      const reg = cashRegisters.find((cr) => cr.id === assignedCashRegisterId)
+      if (reg && !selectedLocations.includes(reg.locationId)) {
+        setErrorMessage(`La caja seleccionada (${reg.name}) no pertenece a las sedes asignadas.`)
+        return
+      }
     }
 
     // Validación de Encargada de Venta: Caja Asignada obligatoria
@@ -180,7 +226,8 @@ export function UserFormDrawer({
         phone: phone.trim() || '',
         role,
         locationIds: selectedLocations,
-        assignedCashRegisterId: role === 'ENCARGADA_VENTA' ? assignedCashRegisterId : undefined,
+        // Quien no cobra en el POS no queda con caja (al cambiar de rol se libera)
+        assignedCashRegisterId: usesCashRegister ? assignedCashRegisterId || null : null,
         status,
         password: trimmedPassword || undefined,
       }
@@ -575,11 +622,14 @@ export function UserFormDrawer({
                   onChange={(value) => setAssignedCashRegisterId(value)}
                 >
                   <option value="">-- Seleccionar Caja Registradora --</option>
-                  {availableRegistersForLocation.map((cr) => (
-                    <option key={cr.id} value={cr.id}>
-                      {cr.name} ({cr.code}) — Estado: {cr.status === 'OPEN' ? 'ABIERTA' : 'CERRADA'}
-                    </option>
-                  ))}
+                  {availableRegistersForLocation.map((cr) => {
+                    const takenBy = registerTakenBy(cr.id)
+                    return (
+                      <option key={cr.id} value={cr.id} disabled={Boolean(takenBy)}>
+                        {cr.name} ({cr.code}){takenBy ? ` — asignada a ${takenBy}` : ` — ${cr.status === 'OPEN' ? 'ABIERTA' : 'CERRADA'}`}
+                      </option>
+                    )
+                  })}
                 </SelectField>
                 {availableRegistersForLocation.length === 0 && (
                   <span style={{ fontSize: 11, color: '#dc2626', marginTop: 4, display: 'block' }}>
@@ -683,6 +733,32 @@ export function UserFormDrawer({
               <span style={{ fontSize: 11, color: '#64748b', marginTop: 4, display: 'block' }}>
                 Puedes asignar múltiples sedes si el rol lo requiere. La primera sede actúa como base operativa principal.
               </span>
+
+              {usesCashRegister && (
+                <div style={{ marginTop: 14 }}>
+                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                    Caja registradora asignada {registerRequired ? '*' : '(opcional)'}
+                  </label>
+                  <SelectField value={assignedCashRegisterId} size="md" onChange={(value) => setAssignedCashRegisterId(value)}>
+                    <option value="">{registerRequired ? '-- Seleccionar caja --' : 'Sin caja asignada'}</option>
+                    {registersInSelectedLocations.map((cr) => {
+                      const takenBy = registerTakenBy(cr.id)
+                      return (
+                        <option key={cr.id} value={cr.id} disabled={Boolean(takenBy)}>
+                          {cr.name} ({cr.code}){takenBy ? ` — asignada a ${takenBy}` : ''}
+                        </option>
+                      )
+                    })}
+                  </SelectField>
+                  <span style={{ fontSize: 11, color: '#64748b', marginTop: 4, display: 'block' }}>
+                    {selectedLocations.length === 0
+                      ? 'Primero elige la sede para ver sus cajas.'
+                      : registersInSelectedLocations.length === 0
+                        ? 'No hay cajas creadas en las sedes elegidas. Créalas en Cajas.'
+                        : 'Cada caja es de una sola persona: solo podrá abrir turno y cobrar en esta caja.'}
+                  </span>
+                </div>
+              )}
             </div>
           )}
 

@@ -105,7 +105,9 @@ async function validateCompanyAssignments(
   companyId: string,
   locationIds: string[] | undefined,
   cashRegisterId: string | null | undefined,
-  effectiveLocationIds: string[]
+  effectiveLocationIds: string[],
+  /** Usuario que se edita (se excluye al revisar que la caja no la tenga otra persona) */
+  excludeUserId?: string
 ): Promise<string | null> {
   if (locationIds && locationIds.length > 0) {
     const uniqueIds = Array.from(new Set(locationIds))
@@ -131,6 +133,18 @@ async function validateCompanyAssignments(
     }
     if (!effectiveLocationIds.includes(reg.location_id)) {
       return `La caja registradora seleccionada (${reg.name}) no pertenece a la sede o punto de venta asignado.`
+    }
+    // Una caja es de una sola persona (usuarios activos)
+    let othersQuery = supabaseAdmin
+      .from('users')
+      .select('id, full_name')
+      .eq('assigned_cash_register_id', cashRegisterId)
+      .eq('is_active', true)
+      .limit(1)
+    if (excludeUserId) othersQuery = othersQuery.neq('id', excludeUserId)
+    const { data: others } = await othersQuery
+    if (others && others.length > 0) {
+      return `La caja ${reg.name} ya está asignada a ${others[0].full_name || 'otro usuario'}. Elige otra caja o quítasela primero.`
     }
   }
 
@@ -434,7 +448,8 @@ export async function PATCH(request: NextRequest) {
         caller.companyId,
         locationsChanged ? nextLocationIds : undefined,
         nextCashRegisterId,
-        nextLocationIds
+        nextLocationIds,
+        current.id
       )
       if (assignmentError) return jsonError(assignmentError, 400)
     }

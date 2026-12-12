@@ -39,6 +39,13 @@ function useClock() {
   return time
 }
 
+function formatRegisterLabel(name?: string | null, code?: string | null): string {
+  const n = (name || '').trim();
+  const c = (code || '').trim();
+  if (n && c && n.toUpperCase() !== c.toUpperCase()) return `${n} (${c})`;
+  return n || c || 'Caja';
+}
+
 export function POSHeader({
   userContext,
   locations,
@@ -111,7 +118,7 @@ export function POSHeader({
             >
               {availableCashSessions.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {(s.registerCode || s.registerName) + (s.ownerName ? ` · de ${s.ownerName}` : '')}
+                  {formatRegisterLabel(s.registerName, s.registerCode) + (s.ownerName ? ` · de ${s.ownerName}` : '')}
                 </option>
               ))}
             </SelectField>
@@ -126,7 +133,7 @@ export function POSHeader({
             }
           >
             <i aria-hidden="true" />
-            {cashSession.registerCode || cashSession.registerName}
+            {formatRegisterLabel(cashSession.registerName, cashSession.registerCode)}
             {cashSession.isOwn === false && cashSession.ownerName ? ` · de ${cashSession.ownerName}` : ''}
           </span>
         ) : (

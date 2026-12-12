@@ -15,6 +15,7 @@ import {
   Clock,
   User,
   Undo2,
+  Printer,
 } from 'lucide-react'
 import { displayLabel, PAYMENT_METHOD_LABELS } from '@/lib/labels/display-labels'
 
@@ -30,6 +31,8 @@ interface POSDailySalesDrawerProps {
   onReturnSale?: (saleId: string) => void
   /** Abre la devolución buscando cualquier venta del POS por número */
   onSearchReturn?: () => void
+  /** Reimprime la tirilla de una venta (con su factura electrónica si la tiene) */
+  onReprintSale?: (sale: POSDailySaleSummary) => void
 }
 
 export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
@@ -42,6 +45,7 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
   onRefresh,
   onReturnSale,
   onSearchReturn,
+  onReprintSale,
 }) => {
   if (!isOpen) return null
 
@@ -223,8 +227,19 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                         <span className="w-2 h-2 rounded-full bg-emerald-500" title="Completada" />
                       </div>
                     </div>
-                    {onReturnSale && sale.saleId && (
-                      <div className="flex justify-end">
+                    {(onReturnSale || onReprintSale) && sale.saleId && (
+                      <div className="flex justify-end gap-3">
+                        {onReprintSale && (
+                          <button
+                            type="button"
+                            onClick={() => onReprintSale(sale)}
+                            className="text-[11px] font-bold text-slate-700 hover:text-slate-900 flex items-center gap-1"
+                          >
+                            <Printer className="w-3 h-3" />
+                            Reimprimir
+                          </button>
+                        )}
+                        {onReturnSale && (
                         <button
                           type="button"
                           onClick={() => onReturnSale(sale.saleId)}
@@ -233,6 +248,7 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                           <Undo2 className="w-3 h-3" />
                           Devolución
                         </button>
+                        )}
                       </div>
                     )}
                   </div>

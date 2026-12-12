@@ -11,10 +11,18 @@ import { posThermalTicketStyles } from './ticket/posThermalTicketStyles'
 import { printThermalTicket } from '../utils/print-thermal-ticket'
 import { dianApiClient } from '@/features/invoices/services/dian-api.client'
 
+/** Lo mínimo para armar la tirilla de una venta (al cobrar o al reimprimir). */
+export type POSReceiptRef = Pick<POSTicketReceipt, 'saleId' | 'invoiceNumber' | 'cashierName' | 'paymentMethod' | 'amountPaid'>
+
 interface POSTicketReceiptModalProps {
   isOpen: boolean
   onClose: () => void
-  receipt: POSTicketReceipt | null
+  receipt: POSReceiptRef | null
+  /**
+   * Reimpresión: arma la tirilla con lo guardado sin volver a emitir la factura electrónica.
+   * Si la venta no tiene factura o la DIAN aún no la acepta, avisa y ofrece Reintentar.
+   */
+  reprint?: boolean
 }
 
 type TicketState =
@@ -27,11 +35,13 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
   isOpen,
   onClose,
   receipt,
+  reprint = false,
 }) => {
   const ticketRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<TicketState>({ status: 'loading' })
   const saleId = receipt?.saleId ?? null
-  const cashReceived = receipt?.paymentMethod === 'EFECTIVO' ? receipt.amountPaid : undefined
+  // Al reimprimir no se sabe cuánto entregó el cliente: no se muestran efectivo recibido ni cambio.
+  const cashReceived = !reprint && receipt?.paymentMethod === 'EFECTIVO' ? receipt.amountPaid : undefined
 
   const [attempt, setAttempt] = useState(0)
 
@@ -41,10 +51,12 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
     if (!isOpen || !saleId) return
     let alive = true
     const build = async () => {
-      setState({ status: 'invoicing' })
       let invoiceError: string | null = null
       let invoicePending: string | null = null
-      try {
+      // Al reimprimir no se vuelve a facturar, salvo que el usuario pida Reintentar.
+      const shouldEmit = !reprint || attempt > 0
+      if (shouldEmit) setState({ status: 'invoicing' })
+      if (shouldEmit) try {
         const res = await dianApiClient.emitPosSale(saleId)
         // La factura tiene número y CUFE pero la DIAN no la aceptó (sin respuesta, rechazo, configuración).
         if (res.dianStatus !== 'ACCEPTED') {
@@ -62,6 +74,10 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
       setState({ status: 'loading' })
       const data = await customerReceiptService.getBySaleId(saleId, { cashReceived })
       if (!alive) return
+      if (!shouldEmit && data) {
+        if (!data.fiscal) invoicePending = 'Esta venta no tiene factura electrónica.'
+        else if (!data.fiscal.isAccepted) invoicePending = 'La factura electrónica aún no está aceptada por la DIAN.'
+      }
       setState(
         data
           ? { status: 'ready', data, invoiceError, invoicePending }
@@ -74,7 +90,7 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
     return () => {
       alive = false
     }
-  }, [isOpen, saleId, cashReceived, attempt])
+  }, [isOpen, saleId, cashReceived, attempt, reprint])
 
   const handlePrint = () => {
     if (ticketRef.current) void printThermalTicket(ticketRef.current)
@@ -135,10 +151,10 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
             </div>
             <div>
               <h3 id="receipt-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--navy)' }}>
-                ¡Venta Exitosa!
+                {reprint ? 'Reimprimir comprobante' : '¡Venta Exitosa!'}
               </h3>
               <p style={{ margin: '2px 0 0', fontSize: 12, color: '#15803d', fontWeight: 600 }}>
-                Comprobante generado correctamente
+                {reprint ? `Venta ${receipt.invoiceNumber}` : 'Comprobante generado correctamente'}
               </p>
             </div>
           </div>
@@ -201,7 +217,7 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
         {/* Actions */}
         <a
           href={customerReceiptHref(receipt.saleId, {
-            cashReceived: receipt.paymentMethod === 'EFECTIVO' ? receipt.amountPaid : undefined,
+            cashReceived,
           })}
           target="_blank"
           rel="noopener noreferrer"

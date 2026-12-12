@@ -10,7 +10,7 @@ import { POSProductGrid } from './POSProductGrid'
 import { POSCart } from './POSCart'
 import { POSCustomerModal } from './POSCustomerModal'
 import { POSPaymentModal } from './POSPaymentModal'
-import { POSTicketReceiptModal } from './POSTicketReceiptModal'
+import { POSTicketReceiptModal, type POSReceiptRef } from './POSTicketReceiptModal'
 import { POSDailySalesDrawer } from './POSDailySalesDrawer'
 import { POSDiscountModal } from './POSDiscountModal'
 import { POSAuthorizationModal } from './POSAuthorizationModal'
@@ -23,6 +23,7 @@ interface POSViewProps {
 
 export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
   const [isReturnOpen, setIsReturnOpen] = useState(false)
+  const [reprintReceipt, setReprintReceipt] = useState<POSReceiptRef | null>(null)
   const [returnSaleId, setReturnSaleId] = useState<string | null>(null)
   const [isCompanyConfigured, setIsCompanyConfigured] = useState(true)
 
@@ -380,6 +381,24 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
           setReturnSaleId(null)
           setIsReturnOpen(true)
         }}
+        onReprintSale={(sale) =>
+          setReprintReceipt({
+            saleId: sale.saleId,
+            invoiceNumber: sale.invoiceNumber || sale.saleNumber,
+            cashierName: sale.cashierName || '',
+            paymentMethod: sale.paymentMethod,
+            amountPaid: 0,
+          })
+        }
+      />
+
+      {/* Reimpresión de la tirilla de una venta del turno */}
+      <POSTicketReceiptModal
+        key={reprintReceipt?.saleId ?? 'reprint'}
+        isOpen={Boolean(reprintReceipt)}
+        onClose={() => setReprintReceipt(null)}
+        receipt={reprintReceipt}
+        reprint
       />
 
       {/* Devolución con código del encargado (nota crédito y reembolso por el mismo medio) */}

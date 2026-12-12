@@ -12,6 +12,7 @@ import { SaleCancelModal } from './SaleCancelModal'
 import { SaleReturnModal } from './SaleReturnModal'
 import { SaleInvoiceModal } from './SaleInvoiceModal'
 import { SaleRemissionModal } from './SaleRemissionModal'
+import { POSTicketReceiptModal, type POSReceiptRef } from '@/features/pos/components/POSTicketReceiptModal'
 import { useSales } from '../hooks/useSales'
 import { useSaleDetail } from '../hooks/useSaleDetail'
 import { Sale, CreateSaleDTO, CreateSaleResult, SaleReturnDTO } from '../types'
@@ -46,6 +47,7 @@ export function SalesPage({ onNavigate }: SalesPageProps) {
   useDocumentSearchParam((query) => setFilter('query', query))
 
   // Modal / Drawer UI states
+  const [reprintRef, setReprintRef] = useState<POSReceiptRef | null>(null)
   const [isNewSaleOpen, setIsNewSaleOpen] = useState(false)
   const [lastCreatedSale, setLastCreatedSale] = useState<CreateSaleResult | null>(null)
   const [selectedSaleIdForDetail, setSelectedSaleIdForDetail] = useState<string | null>(null)
@@ -383,6 +385,15 @@ export function SalesPage({ onNavigate }: SalesPageProps) {
         sale={saleDetail}
         loading={detailLoading}
         onClose={() => setIsDetailDrawerOpen(false)}
+        onReprint={(s) =>
+          setReprintRef({
+            saleId: s.id,
+            invoiceNumber: s.saleNumber,
+            cashierName: s.sellerName || '',
+            paymentMethod: s.paymentMethod as POSReceiptRef['paymentMethod'],
+            amountPaid: 0,
+          })
+        }
         onGenerateInvoice={(s) => {
           setSaleForInvoice(s)
           setIsInvoiceModalOpen(true)
@@ -406,6 +417,15 @@ export function SalesPage({ onNavigate }: SalesPageProps) {
             window.location.href = '/kardex'
           }
         }}
+      />
+
+      {/* Reimpresión de la tirilla 80 mm (con CUFE y QR si la venta tiene factura electrónica) */}
+      <POSTicketReceiptModal
+        key={reprintRef?.saleId ?? 'reprint'}
+        isOpen={Boolean(reprintRef)}
+        onClose={() => setReprintRef(null)}
+        receipt={reprintRef}
+        reprint
       />
 
       {/* 7. Cancellation Modal */}

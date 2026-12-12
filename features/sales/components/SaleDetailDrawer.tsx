@@ -17,6 +17,8 @@ interface SaleDetailDrawerProps {
   onCancelSale: (sale: SaleDetail) => void
   onProcessReturn?: (sale: SaleDetail) => void
   onViewKardex?: (sale: SaleDetail) => void
+  /** Reimprime la tirilla 80 mm (con CUFE y QR si tiene factura electrónica) */
+  onReprint?: (sale: SaleDetail) => void
 }
 
 type TabType = 'summary' | 'products' | 'documents' | 'kardex' | 'audit'
@@ -61,6 +63,7 @@ export function SaleDetailDrawer({
   onCancelSale,
   onProcessReturn,
   onViewKardex,
+  onReprint,
 }: SaleDetailDrawerProps) {
   const [activeTab, setActiveTab] = useState<TabType>('summary')
   const [mounted, setMounted] = useState(false)
@@ -698,6 +701,12 @@ export function SaleDetailDrawer({
         {/* Footer */}
         <div className="drawer-footer" style={{ display: 'flex', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', gap: 8 }}>
+            {sale && onReprint && (
+              <button type="button" className="outline-button" onClick={() => onReprint(sale)}>
+                <AppIcon name="print" size={14} /> Reimprimir
+              </button>
+            )}
+
             {sale && sale.status !== 'CANCELLED' && sale.status !== 'RETURNED' && onProcessReturn && (
               <button
                 type="button"

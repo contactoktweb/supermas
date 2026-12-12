@@ -114,6 +114,13 @@ export class POSService {
    * Obtiene el cliente genérico institucional "Consumidor Final"
    */
   /** Caja abierta del cajero en la sede (la misma que usará el servidor al cobrar en efectivo). */
+  /** Sede de la caja donde el usuario tiene su turno abierto (para abrir el POS en esa sede). */
+  async getOwnOpenSessionLocation(userId: string): Promise<string | null> {
+    if (!userId) return null
+    const session = await this.repo.getActiveSession(undefined, undefined, userId)
+    return session?.cash_registers?.location_id ?? null
+  }
+
   /**
    * Turno de caja con el que vende el POS: el propio. Si no tiene y es administrador, las cajas
    * abiertas por cajeros en la sede (solo los administradores pueden trabajar en el turno de otro;

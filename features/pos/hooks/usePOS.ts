@@ -180,9 +180,22 @@ export function usePOS() {
           }
 
           if (activeLocs.length > 0) {
-            // Sede predeterminada de Configuración → Punto de Venta, si sigue activa.
+            // Si la persona ya tiene su turno de caja abierto, el POS abre en la sede de esa caja
+            // (aunque la sede predeterminada sea otra); si no, la sede predeterminada de
+            // Configuración → Punto de Venta, si sigue activa.
+            let openSessionLocationId: string | null = null
+            if (currentUserId) {
+              try {
+                const ownSession = await posService.getOwnOpenSessionLocation(currentUserId)
+                openSessionLocationId = ownSession
+              } catch {
+                openSessionLocationId = null
+              }
+            }
             const initialLoc =
-              activeLocs.find((loc) => loc.id === runtimeSettings.pos.defaultLocationId) ?? activeLocs[0]
+              activeLocs.find((loc) => loc.id === openSessionLocationId) ??
+              activeLocs.find((loc) => loc.id === runtimeSettings.pos.defaultLocationId) ??
+              activeLocs[0]
             setUserContext((prev) => ({
               ...prev,
               userId: currentUserId,

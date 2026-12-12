@@ -122,8 +122,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshUser])
 
   // Inicio de sesión
+  // No usa isLoading: la página de login cambia el formulario por "Verificando sesión..." mientras
+  // isLoading es true, y así el error de una clave incorrecta se perdía (el formulario se desmontaba
+  // y volvía vacío, como si la página solo recargara). El formulario muestra su propio estado de carga.
   const signIn = useCallback(async (credentials: LoginCredentials): Promise<AuthUser> => {
-    setIsLoading(true)
     setError(null)
     try {
       const loggedUser = await authService.signIn(credentials)
@@ -132,8 +134,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       setError(err?.message || 'Error al iniciar sesión.')
       throw err
-    } finally {
-      setIsLoading(false)
     }
   }, [])
 

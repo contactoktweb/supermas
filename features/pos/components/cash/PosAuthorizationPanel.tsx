@@ -138,7 +138,7 @@ export function PosAuthorizationPanel() {
               Códigos de autorización del POS
             </h2>
             <p className="text-xs text-gray-500">
-              El cajero lo pide para quitar productos, bajar cantidades, vaciar la factura o dar descuentos.
+              El cajero lo pide para dar descuentos y hacer devoluciones.
               Sirve una sola vez y vence a los 10 minutos.
             </p>
           </div>

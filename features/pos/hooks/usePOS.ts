@@ -501,66 +501,23 @@ export function usePOS() {
     line_total: item.total,
   })
 
+  // Quitar productos (línea, cantidad o toda la factura) lo hace la cajera sin código del encargado.
+  // Los descuentos y las devoluciones sí piden el código.
   const removeFromCart = useCallback(
-    (productId: string) => {
-      const item = cartRef.current.find((i) => i.productId === productId)
-      if (!item) return
-      requestAuthorization({
-        action: 'REMOVE_ITEM',
-        productId,
-        title: 'Quitar producto de la factura',
-        description: `${item.productName} · ${item.quantity} ${item.unitOfMeasure || 'und'}`,
-        details: lineSummary(item),
-        run: () => removeFromCartInternal(productId),
-      })
-    },
-    [requestAuthorization, removeFromCartInternal]
+    (productId: string) => removeFromCartInternal(productId),
+    [removeFromCartInternal]
   )
 
   const updateQuantity = useCallback(
-    (productId: string, newQty: number) => {
-      const item = cartRef.current.find((i) => i.productId === productId)
-      if (!item) return
-      if (newQty >= item.quantity) {
-        updateQuantityInternal(productId, newQty)
-        return
-      }
-      if (newQty <= 0) {
-        removeFromCart(productId)
-        return
-      }
-      const removed = item.quantity - newQty
-      requestAuthorization({
-        action: 'REDUCE_QUANTITY',
-        productId,
-        title: 'Reducir cantidad',
-        description: `${item.productName}: de ${item.quantity} a ${newQty}`,
-        details: {
-          ...lineSummary(item),
-          from_quantity: item.quantity,
-          to_quantity: newQty,
-          removed_quantity: removed,
-          removed_total: Math.round((item.total * removed) / item.quantity),
-        },
-        run: () => updateQuantityInternal(productId, newQty),
-      })
-    },
-    [requestAuthorization, updateQuantityInternal, removeFromCart]
+    (productId: string, newQty: number) => updateQuantityInternal(productId, newQty),
+    [updateQuantityInternal]
   )
 
   const clearCart = useCallback(() => {
-    const items = cartRef.current
-    if (items.length === 0) return
-    const total = items.reduce((acc, i) => acc + i.total, 0)
-    requestAuthorization({
-      action: 'CLEAR_CART',
-      productId: null,
-      title: 'Vaciar la factura',
-      description: `${items.length} producto(s) por ${new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(total)}`,
-      details: { items_count: items.length, total, items: items.map(lineSummary) },
-      run: clearCartInternal,
-    })
-  }, [requestAuthorization, clearCartInternal])
+    if (cartRef.current.length === 0) return
+    if (!window.confirm('¿Vaciar la factura? Se quitarán todos los productos del carrito.')) return
+    clearCartInternal()
+  }, [clearCartInternal])
 
   const applyDiscount = useCallback(
     (productId: string, percent: number, reason?: string) => {

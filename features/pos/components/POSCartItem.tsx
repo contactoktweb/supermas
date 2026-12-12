@@ -25,7 +25,7 @@ export function POSCartItem({
   onOpenDiscount,
   onRemove,
 }: POSCartItemProps) {
-  // La cantidad escrita se aplica al salir del campo o con Enter (bajarla pide código de autorización).
+  // La cantidad escrita se aplica al salir del campo o con Enter (no al teclear cada dígito).
   const [draftQty, setDraftQty] = useState(String(item.quantity))
   useEffect(() => setDraftQty(String(item.quantity)), [item.quantity])
 

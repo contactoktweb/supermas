@@ -147,7 +147,25 @@ export function usePOS() {
           getRuntimeSettings(),
         ])
 
-        const activeLocs = locsRes.data || []
+        const activeLocs: Array<{ id: string; code: string; name: string }> = [...(locsRes.data || [])]
+        // Sedes con un turno de caja abierto también se pueden elegir en el POS, aunque la
+        // sede no esté marcada como activa (si no, la caja abierta queda inalcanzable).
+        try {
+          const { data: openSessions } = await supabaseClient
+            .from('cash_sessions')
+            .select('cash_registers!inner ( location_id, locations ( id, code, name ) )')
+            .eq('status', 'OPEN')
+          for (const row of (openSessions as any[]) || []) {
+            const reg = Array.isArray(row?.cash_registers) ? row.cash_registers[0] : row?.cash_registers
+            const loc = Array.isArray(reg?.locations) ? reg.locations[0] : reg?.locations
+            if (loc?.id && !activeLocs.some((l) => l.id === loc.id)) {
+              activeLocs.push({ id: loc.id, code: loc.code, name: loc.name })
+            }
+          }
+          activeLocs.sort((a, b) => a.name.localeCompare(b.name, 'es'))
+        } catch {
+          // Sin acceso a los turnos: se quedan solo las sedes activas.
+        }
         if (isMountedRef.current) {
           setLocations(activeLocs)
           const rp = runtimeSettings.pos

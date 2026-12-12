@@ -9,6 +9,7 @@ import { PROTECTED_ROLE } from '../services/role-assignment'
 import { userService } from '../services/user.service'
 import { evaluatePasswordStrength, newPasswordSchema } from '@/features/auth/schemas/password-policy.schema'
 import { PasswordStrengthMeter } from '@/features/auth/components/PasswordStrengthMeter'
+import { UserPasswordResetSection } from './UserPasswordResetSection'
 import { SelectField } from '@/components/ui/SelectField'
 import { displayLabel, LOCATION_TYPE_LABELS } from '@/lib/labels/display-labels'
 
@@ -445,6 +446,11 @@ export function UserFormDrawer({
               </SelectField>
             </div>
           </div>
+
+          {/* Restablecer contraseña de un usuario existente (solo administradores) */}
+          {isEditing && canAssignRoles && initialData && (
+            <UserPasswordResetSection userId={initialData.id} userName={initialData.name} />
+          )}
 
           {/* Contraseña Inicial (Solo al registrar nuevo usuario) */}
           {!isEditing && (

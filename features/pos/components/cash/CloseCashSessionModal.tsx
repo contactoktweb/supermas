@@ -13,6 +13,7 @@ import {
   getErrorMessage,
 } from './cashUi'
 import { useRuntimeSettings } from '@/features/settings/hooks/useRuntimeSettings'
+import { MoneyInput } from '../MoneyInput'
 
 export interface CloseCashSessionValues {
   countedCashAmount: number
@@ -117,13 +118,10 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
         </label>
         <div className="input-wrap">
           <span className="input-prefix">$</span>
-          <input
+          <MoneyInput
             id={countedId}
-            type="number"
-            min="0"
-            step="any"
             value={countedCash}
-            onChange={(e) => setCountedCash(Number(e.target.value))}
+            onValueChange={setCountedCash}
             required
             autoFocus
             className="font-mono font-bold"

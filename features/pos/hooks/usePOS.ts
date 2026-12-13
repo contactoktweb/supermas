@@ -19,6 +19,9 @@ import {
 import { supabaseClient } from '@/lib/supabase/client'
 import { getRuntimeSettings } from '@/features/settings/services/runtime-settings'
 
+/** Horas que se conserva un carrito sin cobrar para recuperarlo tras recargar la página. */
+const CART_RESTORE_MAX_AGE_MS = 12 * 60 * 60 * 1000
+
 /** Datáfono Redeban configurado para el POS. */
 export interface POSRedebanConfig {
   merchantCode: string
@@ -461,6 +464,42 @@ export function usePOS() {
   const removeFromCartInternal = useCallback((productId: string) => {
     setCart((prev) => prev.filter((i) => i.productId !== productId))
   }, [])
+
+  // 3b. El carrito se guarda en este navegador mientras se factura: si la página se recarga, el
+  //     celular suspende la pestaña o se cae la sesión un momento, los productos no se pierden.
+  //     Solo se recupera en la misma sede y por unas horas; al cobrar o vaciar se borra.
+  const cartStorageKey = userContext.userId ? `supermas:pos-cart:${userContext.userId}` : null
+  const cartRestoredRef = useRef(false)
+  useEffect(() => {
+    if (!cartStorageKey || !userContext.locationId || cartRestoredRef.current) return
+    cartRestoredRef.current = true
+    try {
+      const raw = window.localStorage.getItem(cartStorageKey)
+      if (!raw) return
+      const saved = JSON.parse(raw) as { locationId?: string; savedAt?: number; items?: POSCartItem[] }
+      const fresh = typeof saved.savedAt === 'number' && Date.now() - saved.savedAt < CART_RESTORE_MAX_AGE_MS
+      if (fresh && saved.locationId === userContext.locationId && Array.isArray(saved.items) && saved.items.length > 0) {
+        const items = saved.items
+        setCart((prev) => (prev.length === 0 ? items : prev))
+      }
+    } catch {
+      // Almacenamiento no disponible o dato dañado: se sigue con el carrito vacío.
+    }
+  }, [cartStorageKey, userContext.locationId])
+
+  useEffect(() => {
+    if (!cartStorageKey || !cartRestoredRef.current) return
+    try {
+      if (cart.length === 0) window.localStorage.removeItem(cartStorageKey)
+      else
+        window.localStorage.setItem(
+          cartStorageKey,
+          JSON.stringify({ locationId: userContext.locationId, savedAt: Date.now(), items: cart })
+        )
+    } catch {
+      // Sin almacenamiento (modo privado): el carrito vive solo en memoria.
+    }
+  }, [cart, cartStorageKey, userContext.locationId])
 
   const clearCartInternal = useCallback(() => {
     setCart([])

@@ -6,6 +6,7 @@ import type { CashRegister } from '../../types'
 import { CashFormError, CashModal } from './CashModal'
 import { useRuntimeSettings } from '@/features/settings/hooks/useRuntimeSettings'
 import { REDUCED_MOTION_CLASS, formatCOP, getErrorMessage } from './cashUi'
+import { MoneyInput } from '../MoneyInput'
 
 export interface OpenCashSessionValues {
   openingFloat: number
@@ -78,16 +79,12 @@ export function OpenCashSessionModal({ register, onClose, onSubmit }: OpenCashSe
           </label>
           <div className="input-wrap">
             <span className="input-prefix">$</span>
-            <input
+            <MoneyInput
               id={floatId}
-              type="number"
-              min="0"
-              step="any"
               value={openingFloat}
-              max={maxAllowedInitialFloat > 0 ? maxAllowedInitialFloat : undefined}
-              onChange={(e) => {
+              onValueChange={(v) => {
                 setTouched(true)
-                setOpeningFloat(Number(e.target.value))
+                setOpeningFloat(v)
               }}
               required
               autoFocus

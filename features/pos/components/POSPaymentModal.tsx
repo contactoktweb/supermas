@@ -6,6 +6,7 @@ import { AppIcon } from '@/components/ui/Icon'
 import { POS_CARD_PAYMENTS_ENABLED } from '../schemas/pos.schema'
 import { SelectField } from '@/components/ui/SelectField'
 import { getCustomerCreditStatus } from '../utils/customer-credit'
+import { MoneyInput } from './MoneyInput'
 
 interface POSPaymentModalProps {
   isOpen: boolean
@@ -297,12 +298,10 @@ export function POSPaymentModal({
                 <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}>
                   Parte en efectivo
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={mixedCashAmount === 0 ? '' : mixedCashAmount}
-                  onChange={(e) => setMixedCashAmount?.(Number(e.target.value) || 0)}
+                <MoneyInput
+                  value={mixedCashAmount}
+                  emptyWhenZero
+                  onValueChange={(v) => setMixedCashAmount?.(v)}
                   placeholder="0"
                   style={{ width: '100%', height: 42, padding: '0 12px', fontSize: 18, fontWeight: 800, borderRadius: 10, border: mixedInvalid ? '2px solid #ef4444' : '2px solid #cbd5e1', color: 'var(--navy)' }}
                 />
@@ -452,13 +451,11 @@ export function POSPaymentModal({
               >
                 $
               </span>
-              <input
+              <MoneyInput
                 ref={cashInputRef}
-                type="number"
-                min="0"
-                step="any"
-                value={amountPaid === 0 ? '' : amountPaid}
-                onChange={(e) => setAmountPaid(Number(e.target.value) || 0)}
+                value={amountPaid}
+                emptyWhenZero
+                onValueChange={setAmountPaid}
                 placeholder="0"
                 style={{
                   width: '100%',

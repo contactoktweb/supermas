@@ -4,6 +4,18 @@ import React, { useEffect, useState } from 'react'
 import { AppIcon } from '@/components/ui/Icon'
 import { POSCartItem as POSCartItemType } from '../types'
 
+/**
+ * Los botones del carrito no se quedan con el foco: el lector de código de barras termina cada
+ * lectura con Enter, y si el foco quedara en "−" o en la papelera, ese Enter los activaría y
+ * quitaría productos sin que la cajera lo note.
+ */
+const keepScannerFocus = (e: React.MouseEvent) => e.preventDefault()
+
+function focusProductSearch() {
+  const input = document.getElementById('pos-product-search') as HTMLInputElement | null
+  input?.focus()
+}
+
 interface POSCartItemProps {
   item: POSCartItemType
   onUpdateQuantity: (productId: string, newQty: number) => void
@@ -31,7 +43,9 @@ export function POSCartItem({
 
   const commitQty = () => {
     const parsed = parseInt(draftQty, 10)
-    if (!Number.isFinite(parsed) || parsed === item.quantity) {
+    // Cantidad vacía, 0 o inválida no borra el producto: se deja la cantidad que tenía.
+    // (Quitar un producto es solo con el botón de la papelera.)
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed === item.quantity) {
       setDraftQty(String(item.quantity))
       return
     }
@@ -77,6 +91,7 @@ export function POSCartItem({
 
         <button
           type="button"
+            onMouseDown={keepScannerFocus}
           className="icon-button"
           onClick={() => onRemove(item.productId)}
           style={{ color: 'var(--red)', width: 24, height: 24, flexShrink: 0 }}
@@ -109,8 +124,10 @@ export function POSCartItem({
         >
           <button
             type="button"
+            onMouseDown={keepScannerFocus}
             className="icon-button"
-            onClick={() => onUpdateQuantity(item.productId, item.quantity - 1)}
+            onClick={() => item.quantity > 1 && onUpdateQuantity(item.productId, item.quantity - 1)}
+            disabled={item.quantity <= 1}
             style={{ width: 26, height: 26, background: '#ffffff', border: '1px solid #cbd5e1' }}
             aria-label="Restar una unidad"
           >
@@ -129,6 +146,7 @@ export function POSCartItem({
               if (e.key === 'Enter') {
                 e.preventDefault()
                 commitQty()
+                focusProductSearch()
               }
             }}
             style={{
@@ -145,6 +163,7 @@ export function POSCartItem({
 
           <button
             type="button"
+            onMouseDown={keepScannerFocus}
             className="icon-button"
             onClick={() => onUpdateQuantity(item.productId, item.quantity + 1)}
             disabled={item.quantity >= item.availableStock}
@@ -158,6 +177,7 @@ export function POSCartItem({
         {/* Discount Tag / Button */}
         <button
           type="button"
+            onMouseDown={keepScannerFocus}
           onClick={() => onOpenDiscount(item)}
           style={{
             fontSize: 11,

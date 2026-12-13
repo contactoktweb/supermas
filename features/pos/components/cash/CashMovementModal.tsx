@@ -5,6 +5,7 @@ import { AppIcon, LightIconName } from '@/components/ui/Icon'
 import type { CashSession } from '../../types'
 import { CashFormError, CashModal } from './CashModal'
 import { REDUCED_MOTION_CLASS, getErrorMessage } from './cashUi'
+import { MoneyInput } from '../MoneyInput'
 
 export type CashMovementType = 'CASH_IN' | 'CASH_OUT'
 
@@ -113,13 +114,11 @@ export function CashMovementModal({ session, onClose, onSubmit }: CashMovementMo
           </label>
           <div className="input-wrap">
             <span className="input-prefix">$</span>
-            <input
+            <MoneyInput
               id={amountId}
-              type="number"
-              min="1"
-              step="any"
-              value={amount || ''}
-              onChange={(e) => setAmount(Number(e.target.value))}
+              value={amount}
+              emptyWhenZero
+              onValueChange={setAmount}
               placeholder="0"
               required
               autoFocus

@@ -29,7 +29,7 @@ type TicketState =
   | { status: 'invoicing' }
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; data: CustomerReceiptData; invoiceError: string | null; invoicePending: string | null }
+  | { status: 'ready'; saleId: string; data: CustomerReceiptData; invoiceError: string | null; invoicePending: string | null }
 
 export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
   isOpen,
@@ -44,6 +44,18 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
   const cashReceived = !reprint && receipt?.paymentMethod === 'EFECTIVO' ? receipt.amountPaid : undefined
 
   const [attempt, setAttempt] = useState(0)
+  // Venta a la que ya se le hizo la impresión automática (una sola vez por venta).
+  const autoPrintedSaleRef = useRef<string | null>(null)
+
+  // Al cambiar de venta se descarta todo lo de la anterior: nunca se muestra ni se imprime
+  // la tirilla de otra venta mientras se arma la nueva.
+  const prevSaleIdRef = useRef<string | null>(saleId)
+  if (prevSaleIdRef.current !== saleId) {
+    prevSaleIdRef.current = saleId
+    if (attempt !== 0) setAttempt(0)
+  }
+  const view: TicketState =
+    state.status === 'ready' && state.saleId !== saleId ? { status: 'loading' } : state
 
   // Cada venta del POS se factura electrónicamente; luego la tirilla se arma con los datos guardados
   // de la venta y su documento DIAN (resolución, CUFE y QR). Si la factura falla, sale el tiquete normal.
@@ -55,7 +67,7 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
       let invoicePending: string | null = null
       // Al reimprimir no se vuelve a facturar, salvo que el usuario pida Reintentar.
       const shouldEmit = !reprint || attempt > 0
-      if (shouldEmit) setState({ status: 'invoicing' })
+      setState({ status: shouldEmit ? 'invoicing' : 'loading' })
       if (shouldEmit) try {
         const res = await dianApiClient.emitPosSale(saleId)
         // La factura tiene número y CUFE pero la DIAN no la aceptó (sin respuesta, rechazo, configuración).
@@ -80,7 +92,7 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
       }
       setState(
         data
-          ? { status: 'ready', data, invoiceError, invoicePending }
+          ? { status: 'ready', saleId, data, invoiceError, invoicePending }
           : { status: 'error', message: 'No se encontró la venta para armar la tirilla.' }
       )
     }
@@ -92,22 +104,39 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
     }
   }, [isOpen, saleId, cashReceived, attempt, reprint])
 
-  const handlePrint = () => {
-    if (ticketRef.current) void printThermalTicket(ticketRef.current)
+  /** La tirilla en pantalla es exactamente la de la venta actual. */
+  const ticketMatchesSale = (): HTMLElement | null => {
+    const el = ticketRef.current
+    if (!el || !saleId) return null
+    const owner = el.closest('[data-sale-id]')
+    return owner && owner.getAttribute('data-sale-id') === saleId ? el : null
   }
 
-  // Configuración → Punto de Venta: impresión automática de la tirilla al cobrar.
-  const isReady = state.status === 'ready'
+  const handlePrint = () => {
+    const el = ticketMatchesSale()
+    if (el) void printThermalTicket(el)
+  }
+
+  // Configuración → Punto de Venta: impresión automática de la tirilla al cobrar (una vez por venta,
+  // y solo cuando la tirilla cargada es la de esta venta).
+  const isReady = view.status === 'ready'
+  const readySaleId = view.status === 'ready' ? view.saleId : null
   useEffect(() => {
-    if (!isOpen || !isReady) return
+    if (!isOpen || !readySaleId) return
+    if (autoPrintedSaleRef.current === readySaleId) return
     let cancelled = false
     getRuntimeSettings().then((settings) => {
-      if (!cancelled && settings.pos.autoPrintReceipt && ticketRef.current) void printThermalTicket(ticketRef.current)
+      if (cancelled || !settings.pos.autoPrintReceipt) return
+      const el = ticketMatchesSale()
+      if (!el || autoPrintedSaleRef.current === readySaleId) return
+      autoPrintedSaleRef.current = readySaleId
+      void printThermalTicket(el)
     })
     return () => {
       cancelled = true
     }
-  }, [isOpen, isReady])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, readySaleId, reprint])
 
   if (!isOpen || !receipt) return null
 
@@ -171,45 +200,45 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
 
         <div style={{ flex: 1, overflowY: 'auto', background: '#f8fafc', padding: 12, borderRadius: 12, border: '1px solid var(--line)' }}>
           <style>{posThermalTicketStyles}</style>
-          {state.status === 'ready' && state.invoiceError && (
+          {view.status === 'ready' && view.invoiceError && (
             <div
               role="alert"
               style={{ marginBottom: 10, padding: '10px 12px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10 }}
             >
               <AppIcon name="alertTriangle" size={16} />
-              <span style={{ flex: 1 }}>No se emitió la factura electrónica: {state.invoiceError}</span>
+              <span style={{ flex: 1 }}>No se emitió la factura electrónica: {view.invoiceError}</span>
               <button type="button" className="outline-button" onClick={() => setAttempt((n) => n + 1)} style={{ height: 32, fontSize: 12, fontWeight: 700 }}>
                 Reintentar
               </button>
             </div>
           )}
-          {state.status === 'ready' && !state.invoiceError && state.invoicePending && (
+          {view.status === 'ready' && !view.invoiceError && view.invoicePending && (
             <div
               role="status"
               style={{ marginBottom: 10, padding: '10px 12px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10 }}
             >
               <AppIcon name="alertTriangle" size={16} />
               <span style={{ flex: 1 }}>
-                {state.invoicePending} Puedes reintentar ahora o después desde Facturación → Reenviar pendientes.
+                {view.invoicePending} Puedes reintentar ahora o después desde Facturación → Reenviar pendientes.
               </span>
               <button type="button" className="outline-button" onClick={() => setAttempt((n) => n + 1)} style={{ height: 32, fontSize: 12, fontWeight: 700 }}>
                 Reintentar
               </button>
             </div>
           )}
-          {state.status === 'ready' && (
-            <div style={{ background: '#ffffff', padding: '12px 8px', border: '1px dashed #cbd5e1', borderRadius: 8 }}>
-              <POSThermalTicket ref={ticketRef} data={state.data} voucherNumber={receipt.invoiceNumber} cashierName={receipt.cashierName} />
+          {view.status === 'ready' && (
+            <div data-sale-id={view.saleId} style={{ background: '#ffffff', padding: '12px 8px', border: '1px dashed #cbd5e1', borderRadius: 8 }}>
+              <POSThermalTicket ref={ticketRef} data={view.data} voucherNumber={receipt.invoiceNumber} cashierName={receipt.cashierName} />
             </div>
           )}
-          {(state.status === 'invoicing' || state.status === 'loading') && (
+          {(view.status === 'invoicing' || view.status === 'loading') && (
             <p role="status" style={{ margin: 0, padding: 24, textAlign: 'center', fontSize: 13, color: '#64748b' }}>
-              {state.status === 'invoicing' ? 'Emitiendo factura electrónica...' : 'Cargando tirilla...'}
+              {view.status === 'invoicing' ? 'Emitiendo factura electrónica...' : 'Cargando tirilla...'}
             </p>
           )}
-          {state.status === 'error' && (
+          {view.status === 'error' && (
             <p role="alert" style={{ margin: 0, padding: 24, textAlign: 'center', fontSize: 13, color: '#b91c1c', fontWeight: 600 }}>
-              {state.message}
+              {view.message}
             </p>
           )}
         </div>

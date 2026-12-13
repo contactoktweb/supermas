@@ -114,6 +114,7 @@ export function POSCart({
 
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           className="outline-button compact"
           onClick={onOpenCustomerModal}
           style={{ height: 28, fontSize: 11, padding: '0 8px', flexShrink: 0 }}
@@ -239,6 +240,7 @@ export function POSCart({
           {activeCart.length > 0 && (
             <button
               type="button"
+          onMouseDown={(e) => e.preventDefault()}
               onClick={onClearCart}
               className="text-link"
               style={{ fontSize: 11, color: 'var(--red)' }}
@@ -251,6 +253,7 @@ export function POSCart({
         {/* Big Checkout Button */}
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           disabled={activeCart.length === 0}
           onClick={handleCheckoutOpen}
           className="primary-button"

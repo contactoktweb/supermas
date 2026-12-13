@@ -14,6 +14,7 @@ import {
 } from './cashUi'
 import { useRuntimeSettings } from '@/features/settings/hooks/useRuntimeSettings'
 import { MoneyInput } from '../MoneyInput'
+import { CashMovementsHistory } from './CashMovementsHistory'
 
 export interface CloseCashSessionValues {
   countedCashAmount: number
@@ -151,6 +152,8 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
           rows={2}
         />
       </div>
+
+      <CashMovementsHistory sessionId={summary.sessionId} />
 
       <div className="modal-footer">
         <button type="button" className={`outline-button compact ${REDUCED_MOTION_CLASS}`} onClick={onClose}>

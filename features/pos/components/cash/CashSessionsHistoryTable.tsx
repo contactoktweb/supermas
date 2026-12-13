@@ -10,14 +10,16 @@ const DIFFERENCE_TEXT_CLASS = {
   SHORTAGE: 'text-red-700',
 } as const
 
-const COLUMN_COUNT = 9
+const COLUMN_COUNT = 10
 
 interface CashSessionsHistoryTableProps {
   loading: boolean
   sessions: CashSession[]
+  /** Abre el historial de entradas y salidas de efectivo del turno. */
+  onViewMovements?: (session: CashSession) => void
 }
 
-export function CashSessionsHistoryTable({ loading, sessions }: CashSessionsHistoryTableProps) {
+export function CashSessionsHistoryTable({ loading, sessions, onViewMovements }: CashSessionsHistoryTableProps) {
   return (
     <div className="table-panel animated-table">
       <div className="table-scroll">
@@ -34,6 +36,7 @@ export function CashSessionsHistoryTable({ loading, sessions }: CashSessionsHist
               <th scope="col" style={{ textAlign: 'right' }}>Contado</th>
               <th scope="col" style={{ textAlign: 'right' }}>Diferencia</th>
               <th scope="col" style={{ textAlign: 'center' }}>Estado</th>
+              <th scope="col" style={{ textAlign: 'center' }}>Movimientos</th>
             </tr>
           </thead>
           <tbody>
@@ -96,6 +99,20 @@ export function CashSessionsHistoryTable({ loading, sessions }: CashSessionsHist
                       <span className={isClosed ? 'state publicado' : 'state disponible'}>
                         {isClosed ? 'Cerrada' : 'Abierta'}
                       </span>
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      {onViewMovements ? (
+                        <button
+                          type="button"
+                          className="outline-button compact"
+                          onClick={() => onViewMovements(session)}
+                          aria-label={`Ver movimientos de efectivo de ${session.cashRegisterName || 'la caja'}`}
+                        >
+                          Ver
+                        </button>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                   </tr>
                 )

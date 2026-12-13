@@ -18,6 +18,8 @@ import { OpenCashSessionModal, OpenCashSessionValues } from './cash/OpenCashSess
 import { CashMovementModal, CashMovementValues } from './cash/CashMovementModal'
 import { CloseCashSessionModal, CloseCashSessionValues } from './cash/CloseCashSessionModal'
 import { NewCashRegisterModal, NewCashRegisterValues } from './cash/NewCashRegisterModal'
+import { CashModal } from './cash/CashModal'
+import { CashMovementsHistory } from './cash/CashMovementsHistory'
 import {
   ALL_LOCATIONS,
   CashLocationOption,
@@ -67,6 +69,7 @@ export function CashSessionsPage() {
   const [registerToOpen, setRegisterToOpen] = useState<CashRegister | null>(null)
   const [sessionForMovement, setSessionForMovement] = useState<CashSession | null>(null)
   const [sessionToClose, setSessionToClose] = useState<CashSession | null>(null)
+  const [sessionForHistory, setSessionForHistory] = useState<CashSession | null>(null)
   const [sessionSummary, setSessionSummary] = useState<CashSessionSummary | null>(null)
   const [showNewRegisterModal, setShowNewRegisterModal] = useState(false)
 
@@ -308,7 +311,7 @@ export function CashSessionsPage() {
             }}
           />
         ) : (
-          <CashSessionsHistoryTable loading={loading} sessions={sessions} />
+          <CashSessionsHistoryTable loading={loading} sessions={sessions} onViewMovements={setSessionForHistory} />
         )}
       </section>
 
@@ -318,6 +321,17 @@ export function CashSessionsPage() {
 
       {sessionForMovement && (
         <CashMovementModal session={sessionForMovement} onClose={closeMovementModal} onSubmit={handleRecordMovement} />
+      )}
+
+      {sessionForHistory && (
+        <CashModal
+          title="Movimientos de efectivo"
+          subtitle={`${sessionForHistory.cashRegisterName || 'Caja'} — ${sessionForHistory.cashierName || 'Cajero'}`}
+          icon="arrowLeftRight"
+          onClose={() => setSessionForHistory(null)}
+        >
+          <CashMovementsHistory sessionId={sessionForHistory.id} title="Base, entradas y salidas del turno" />
+        </CashModal>
       )}
 
       {sessionToClose && (

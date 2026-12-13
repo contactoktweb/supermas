@@ -350,22 +350,23 @@ export class CashSessionRepository {
    * Obtiene los movimientos de efectivo registrados en una sesión
    */
   async getMovements(sessionId: string): Promise<CashMovement[]> {
-    const { data, error } = await supabaseClient
-      .from('cash_movements')
-      .select(`
-        id,
-        session_id,
-        type,
-        amount,
-        reason,
-        authorized_by_user_id,
-        created_at,
-        users ( full_name )
-      `)
-      .eq('session_id', sessionId)
-      .order('created_at', { ascending: false })
+    const run = (withUser: boolean) =>
+      supabaseClient
+        .from('cash_movements')
+        .select(
+          `id, session_id, type, amount, reason, authorized_by_user_id, created_at${withUser ? ', users ( full_name )' : ''}`
+        )
+        .eq('session_id', sessionId)
+        .order('created_at', { ascending: false })
 
-    if (error || !data) return []
+    // Si la relación con usuarios no está disponible, se traen los movimientos sin el nombre.
+    let { data, error } = await run(true)
+    if (error) ({ data, error } = await run(false))
+    if (error) {
+      console.error('Error al consultar movimientos de caja:', error)
+      throw new Error('No fue posible consultar los movimientos de efectivo del turno.')
+    }
+    if (!data) return []
 
     return data.map((m: any) => ({
       id: m.id,

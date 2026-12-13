@@ -6,6 +6,7 @@ import type { CashSession } from '../../types'
 import { CashFormError, CashModal } from './CashModal'
 import { REDUCED_MOTION_CLASS, getErrorMessage } from './cashUi'
 import { MoneyInput } from '../MoneyInput'
+import { CashMovementsHistory } from './CashMovementsHistory'
 
 export type CashMovementType = 'CASH_IN' | 'CASH_OUT'
 
@@ -152,6 +153,9 @@ export function CashMovementModal({ session, onClose, onSubmit }: CashMovementMo
           </button>
         </div>
       </form>
+      <div className="mt-4">
+        <CashMovementsHistory sessionId={session.id} />
+      </div>
     </CashModal>
   )
 }

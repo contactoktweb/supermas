@@ -6,7 +6,7 @@
  * y que la haya hecho él; luego se emite en contexto de servidor de confianza.
  * La clave de idempotencia es fija por venta: repetir la llamada devuelve la misma factura.
  */
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { AuthError, requireServerUser, requireAnyPermission } from '@/lib/auth/server-auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { DianOrchestratorService } from '@/features/invoices/services/dian/dian-orchestrator.service'
@@ -45,35 +45,81 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ sal
     const orchestrator = new DianOrchestratorService()
     const actor = { userId: user.userId, companyId: user.companyId }
 
-    // Si la venta ya tiene factura (emitida desde Facturación o en un intento anterior), se retoma esa.
-    const { data: existing } = await admin
-      .from('electronic_invoices')
-      .select('id')
-      .eq('sale_id', saleId)
-      .eq('document_type', 'INVOICE')
-      .maybeSingle()
-    if (existing) {
-      const result = await orchestrator.process(actor, existing.id)
-      scheduleCustomerDelivery(user, result)
-      return NextResponse.json({ success: true, data: result })
-    }
-
-    const result = await orchestrator.emitFromSale(
-      admin,
-      actor,
-      saleId,
-      `POS-FE-${saleId}`
-    )
-    // En contexto de servidor la función SQL no conoce al usuario: se deja constancia de quién facturó.
-    if (!result.idempotentReplay) {
-      await admin
+    const work = (async () => {
+      // Si la venta ya tiene factura (emitida desde Facturación o en un intento anterior), se retoma esa.
+      const { data: existing } = await admin
         .from('electronic_invoices')
-        .update({ created_by_user_id: user.userId })
-        .eq('id', result.invoiceId)
-        .is('created_by_user_id', null)
+        .select('id')
+        .eq('sale_id', saleId)
+        .eq('document_type', 'INVOICE')
+        .maybeSingle()
+      if (existing) {
+        const result = await orchestrator.process(actor, existing.id)
+        scheduleCustomerDelivery(user, result)
+        return result
+      }
+
+      const result = await orchestrator.emitFromSale(admin, actor, saleId, `POS-FE-${saleId}`)
+      // En contexto de servidor la función SQL no conoce al usuario: se deja constancia de quién facturó.
+      if (!result.idempotentReplay) {
+        await admin
+          .from('electronic_invoices')
+          .update({ created_by_user_id: user.userId })
+          .eq('id', result.invoiceId)
+          .is('created_by_user_id', null)
+      }
+      scheduleCustomerDelivery(user, result)
+      return result
+    })()
+
+    // ?maxWaitMs=3000: espera a la DIAN hasta ese tiempo. Si no ha respondido, devuelve la factura con
+    // su número, CUFE y QR (ya generados) para imprimir la tirilla "en proceso de validación", y el
+    // envío a la DIAN sigue en el servidor después de responder.
+    const maxWaitMs = Math.min(15000, Math.max(0, Number(req.nextUrl.searchParams.get('maxWaitMs')) || 0))
+    if (!maxWaitMs) return NextResponse.json({ success: true, data: await work })
+
+    const TIMEOUT = Symbol('timeout')
+    const raced = await Promise.race([work, new Promise<typeof TIMEOUT>((res) => setTimeout(() => res(TIMEOUT), maxWaitMs))])
+    if (raced !== TIMEOUT) return NextResponse.json({ success: true, data: raced })
+
+    after(() => work.catch((err) => console.error('[POS] Envío DIAN en segundo plano:', err?.message || err)))
+
+    // El CUFE se genera antes de transmitir; si aún no está, se espera un poco más (máx. 4 s).
+    let workDone = false
+    work.then(() => { workDone = true }, () => { workDone = true })
+    let inv: any = null
+    for (let i = 0; i < 14; i++) {
+      const { data } = await admin
+        .from('electronic_invoices')
+        .select('id, prefix, number, cufe, transmission_state, dian_status, dian_track_id')
+        .eq('sale_id', saleId)
+        .eq('document_type', 'INVOICE')
+        .maybeSingle()
+      inv = data
+      if ((inv?.cufe) || workDone) break
+      await new Promise((res) => setTimeout(res, 300))
     }
-    scheduleCustomerDelivery(user, result)
-    return NextResponse.json({ success: true, data: result })
+    if (workDone) {
+      try {
+        return NextResponse.json({ success: true, data: await work })
+      } catch {
+        // si falló, se devuelve lo que hay en la base
+      }
+    }
+    return NextResponse.json({
+      success: true,
+      data: {
+        invoiceId: inv?.id || null,
+        documentNumber: inv ? `${inv.prefix || ''}${inv.number}` : '',
+        transmissionState: inv?.transmission_state || 'SENDING',
+        dianStatus: inv?.dian_status || 'PENDING',
+        cufe: inv?.cufe || null,
+        trackId: inv?.dian_track_id || null,
+        message: 'La DIAN aún está validando la factura; el envío sigue en segundo plano.',
+        dianErrors: [],
+        deferred: true,
+      },
+    })
   } catch (e) {
     return dianErrorResponse(e)
   }

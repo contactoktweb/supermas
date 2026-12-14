@@ -17,6 +17,8 @@ export interface DianProcessResponse {
   message: string
   dianErrors: string[]
   idempotentReplay?: boolean
+  /** La DIAN no respondió dentro del tiempo pedido; el envío sigue en el servidor. */
+  deferred?: boolean
 }
 
 async function authHeaders(): Promise<Record<string, string>> {
@@ -72,8 +74,10 @@ export const dianApiClient = {
   },
 
   /** Factura electrónica automática de una venta del POS (el servidor valida que la venta sea del cajero). */
-  emitPosSale(saleId: string) {
-    return call<DianProcessResponse>(`/api/pos/sales/${saleId}/electronic-invoice`, { method: 'POST' })
+  /** maxWaitMs: espera a la DIAN hasta ese tiempo; luego responde y el envío sigue en el servidor. */
+  emitPosSale(saleId: string, opts: { maxWaitMs?: number } = {}) {
+    const qs = opts.maxWaitMs ? `?maxWaitMs=${Math.round(opts.maxWaitMs)}` : ''
+    return call<DianProcessResponse>(`/api/pos/sales/${saleId}/electronic-invoice${qs}`, { method: 'POST' })
   },
 
   emitFromSale(saleId: string) {

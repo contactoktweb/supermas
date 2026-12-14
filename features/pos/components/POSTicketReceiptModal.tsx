@@ -69,11 +69,14 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
       const shouldEmit = !reprint || attempt > 0
       setState({ status: shouldEmit ? 'invoicing' : 'loading' })
       if (shouldEmit) try {
-        const res = await dianApiClient.emitPosSale(saleId)
+        // Al cobrar: máximo 3 s esperando a la DIAN; si no responde, la tirilla sale con CUFE/QR y la
+        // leyenda "en proceso de validación", y el envío sigue solo en el servidor.
+        const res = await dianApiClient.emitPosSale(saleId, reprint ? {} : { maxWaitMs: 3000 })
         // La factura tiene número y CUFE pero la DIAN no la aceptó (sin respuesta, rechazo, configuración).
         if (res.dianStatus !== 'ACCEPTED') {
-          invoicePending =
-            res.transmissionState === 'COMMUNICATION_ERROR'
+          invoicePending = res.deferred
+            ? 'La DIAN aún está validando la factura (se envía sola en segundo plano). La tirilla sale con la leyenda "en proceso de validación".'
+            : res.transmissionState === 'COMMUNICATION_ERROR'
               ? 'La DIAN no respondió. La factura conserva su número y CUFE.'
               : res.dianStatus === 'REJECTED'
                 ? `La DIAN rechazó la factura: ${res.message || 'revise el detalle en Facturación.'}`

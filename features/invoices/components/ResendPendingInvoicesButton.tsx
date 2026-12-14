@@ -6,7 +6,8 @@ import { supabaseClient } from '@/lib/supabase/client'
 import { dianApiClient } from '../services/dian-api.client'
 
 /** Estados con número asignado que todavía no llegan a la DIAN (se reenvían sin consumir otro consecutivo). */
-const PENDING_STATES = ['PENDING', 'NUMBERED', 'XML_BUILT', 'SIGNED', 'COMMUNICATION_ERROR']
+// BLOCKED_CONFIG también: tras corregir el dato fiscal (p. ej. el redondeo de centavos) se reintenta igual.
+const PENDING_STATES = ['PENDING', 'NUMBERED', 'XML_BUILT', 'SIGNED', 'COMMUNICATION_ERROR', 'BLOCKED_CONFIG']
 const MAX_PER_RUN = 50
 
 /**

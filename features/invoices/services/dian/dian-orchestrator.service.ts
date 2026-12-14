@@ -385,6 +385,24 @@ export class DianOrchestratorService {
       return this.result({ ...inv, transmission_state: 'COMMUNICATION_ERROR' }, 'COMMUNICATION_ERROR', `La DIAN rechazó la solicitud: ${res.fault}`, [res.fault])
     }
 
+    // "Documento procesado anteriormente" (regla 90) en producción: la DIAN ya tiene este CUFE/CUDE
+    // (un envío anterior llegó aunque no hubo respuesta). Se consulta su resultado y se aplica, en vez
+    // de dejarlo pendiente para siempre.
+    if (res.operation !== 'SendTestSetAsync' && res.isValid !== true && inv.cufe &&
+        ALREADY_PROCESSED_PATTERN.test([res.statusDescription, res.statusMessage, ...res.errorMessages].join(' '))) {
+      try {
+        const prior = await adapter.getStatus(inv.cufe)
+        await this.event(actor, inv, 'DIAN_STATUS_QUERY', prior.fault ? 'ERROR' : 'SUCCESS', { cufe: inv.cufe }, this.safeResponse(prior))
+        const priorText = [prior.statusCode, prior.statusDescription, prior.statusMessage, ...prior.errorMessages].join(' ')
+        const notFound = /no (se )?encontr|not found|no existe/i.test(priorText)
+        if (!prior.fault && !notFound && (prior.isValid !== null || prior.statusCode)) {
+          return this.applyValidation(actor, inv, prior)
+        }
+      } catch (e: any) {
+        if (!(e instanceof DianCommunicationError)) throw e
+      }
+    }
+
     // Envío asíncrono (set de pruebas): queda SENT con TrackId hasta consultar el estado.
     if (res.operation === 'SendTestSetAsync') {
       if (!res.zipKey) {

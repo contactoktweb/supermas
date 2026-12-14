@@ -286,9 +286,28 @@ export function usePOS() {
 
   const [debouncedSearch, setDebouncedSearch] = useState('')
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250)
+    const q = searchQuery.trim()
+    // Al vaciar la búsqueda (después de agregar un producto) el catálogo vuelve al instante.
+    if (!q) {
+      setDebouncedSearch('')
+      return
+    }
+    const t = setTimeout(() => setDebouncedSearch(q), 250)
     return () => clearTimeout(t)
   }, [searchQuery])
+
+  // Productos ya vistos, por código de barras y SKU: un código escaneado antes se agrega sin
+  // esperar al servidor (las existencias las valida el servidor al cobrar).
+  const knownProductsRef = useRef(new Map<string, POSProduct>())
+  const rememberProducts = useCallback((list: POSProduct[]) => {
+    const map = knownProductsRef.current
+    for (const p of list) {
+      if (p.barcode) map.set(`${locationId}|${p.barcode.trim().toLowerCase()}`, p)
+      if (p.sku) map.set(`${locationId}|${p.sku.trim().toLowerCase()}`, p)
+    }
+  }, [locationId])
+  // Primera página del catálogo sin búsqueda, por sede y categoría, para mostrarla al instante.
+  const defaultCatalogCacheRef = useRef(new Map<string, { products: POSProduct[]; total: number }>())
 
   const catalogRequestRef = useRef(0)
   const fetchProducts = useCallback(
@@ -299,10 +318,18 @@ export function usePOS() {
       }
       const page = options.page ?? 1
       const requestId = ++catalogRequestRef.current
+      const cacheKey = `${locationId}|${selectedCategory}`
+      const cached = !debouncedSearch && page === 1 ? defaultCatalogCacheRef.current.get(cacheKey) : undefined
+      if (cached) {
+        setProducts(cached.products)
+        setTotalProducts(cached.total)
+        setCatalogPage(1)
+        setCatalogQuery('')
+      }
 
       try {
         if (page > 1) setCatalogLoadingMore(true)
-        else if (!options.silent) setCatalogLoading(true)
+        else if (!options.silent && !cached) setCatalogLoading(true)
         const { products: pageProducts, total } = await posService.searchProducts(
           locationId,
           { query: debouncedSearch, category: selectedCategory, page, pageSize: POS_PAGE_SIZE },
@@ -312,6 +339,8 @@ export function usePOS() {
         if (!isMountedRef.current || requestId !== catalogRequestRef.current) return
         setProducts((prev) => (page > 1 ? [...prev, ...pageProducts] : pageProducts))
         setTotalProducts(total)
+        rememberProducts(pageProducts)
+        if (!debouncedSearch && page === 1) defaultCatalogCacheRef.current.set(cacheKey, { products: pageProducts, total })
         setCatalogPage(page)
         setCatalogQuery(debouncedSearch)
       } catch (err) {
@@ -323,7 +352,7 @@ export function usePOS() {
         }
       }
     },
-    [locationId, debouncedSearch, selectedCategory]
+    [locationId, debouncedSearch, selectedCategory, rememberProducts]
   )
 
   useEffect(() => {
@@ -604,20 +633,47 @@ export function usePOS() {
   )
 
   // 5. Scan Barcode directly
+  const focusProductSearch = useCallback(() => {
+    if (typeof window === 'undefined') return
+    window.requestAnimationFrame(() => {
+      const input = document.getElementById('pos-product-search') as HTMLInputElement | null
+      input?.focus()
+    })
+  }, [])
+
+  // Agregar desde la pantalla (clic o escáner): limpia la búsqueda y deja el cursor listo para el
+  // siguiente código.
+  const addProductAndReset = useCallback(
+    (product: POSProduct, quantity: number = 1) => {
+      addToCart(product, quantity)
+      setSearchQuery('')
+      focusProductSearch()
+    },
+    [addToCart, focusProductSearch]
+  )
+
   const handleScanBarcode = useCallback(async (code: string) => {
-    if (!code.trim()) return
+    const clean = code.trim()
+    if (!clean) return
+    const known = knownProductsRef.current.get(`${userContext.locationId}|${clean.toLowerCase()}`)
+    if (known) {
+      addProductAndReset(known, 1)
+      return
+    }
     try {
-      const match = await posService.scanBarcode(code, userContext.locationId, userContext)
+      const match = await posService.scanBarcode(clean, userContext.locationId, userContext)
       if (match) {
-        addToCart(match, 1)
-        setSearchQuery('')
+        rememberProducts([match])
+        addProductAndReset(match, 1)
       } else {
-        alert(`No se encontró ningún producto con el código de barras "${code}".`)
+        alert(`No se encontró ningún producto con el código de barras "${clean}".`)
+        setSearchQuery('')
+        focusProductSearch()
       }
     } catch (err) {
       console.error('Error al escanear código:', err)
     }
-  }, [userContext, addToCart])
+  }, [userContext, addProductAndReset, rememberProducts, focusProductSearch])
 
   // 6. Totals calculation
   const totals = useMemo(() => {
@@ -808,7 +864,8 @@ export function usePOS() {
     handleSearchCustomers,
     // Cart
     cart,
-    addToCart,
+    addToCart: addProductAndReset,
+    focusProductSearch,
     updateQuantity,
     applyDiscount,
     removeFromCart,

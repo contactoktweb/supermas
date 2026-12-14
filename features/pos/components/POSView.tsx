@@ -63,6 +63,7 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
     // Cart
     cart,
     addToCart,
+    focusProductSearch,
     updateQuantity,
     applyDiscount,
     removeFromCart,
@@ -334,7 +335,10 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
       {/* Payment & Checkout Modal */}
       <POSPaymentModal
         isOpen={isPaymentModalOpen}
-        onClose={() => setIsPaymentModalOpen(false)}
+        onClose={() => {
+          setIsPaymentModalOpen(false)
+          focusProductSearch()
+        }}
         customer={currentCustomer}
         totals={totals}
         paymentMethod={paymentMethod}
@@ -360,7 +364,10 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
       {/* Thermal Ticket Receipt Modal */}
       <POSTicketReceiptModal
         isOpen={isReceiptModalOpen}
-        onClose={() => setIsReceiptModalOpen(false)}
+        onClose={() => {
+          setIsReceiptModalOpen(false)
+          focusProductSearch()
+        }}
         receipt={ticketReceipt}
       />
 

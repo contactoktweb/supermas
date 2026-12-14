@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { AppIcon } from '@/components/ui/Icon'
 import { POSCartItem as POSCartItemType, POSCustomer, POSTotals } from '../types'
 import { POSCartItem } from './POSCartItem'
@@ -44,6 +44,26 @@ export function POSCart({
   onCheckout,
 }: POSCartProps) {
   const activeCart = cart || items || []
+
+  // Al agregar un producto la lista baja sola hasta él (si se escanea uno que ya estaba, se
+  // muestra esa línea con su nueva cantidad).
+  const listRef = useRef<HTMLDivElement>(null)
+  const prevQtyRef = useRef<Map<string, number>>(new Map())
+  useEffect(() => {
+    const prev = prevQtyRef.current
+    const next = new Map(activeCart.map((i) => [i.productId, i.quantity]))
+    prevQtyRef.current = next
+    const list = listRef.current
+    if (!list || activeCart.length === 0) return
+    const added = activeCart.find((i) => !prev.has(i.productId))
+    const increased = added ? null : activeCart.find((i) => (prev.get(i.productId) ?? 0) < i.quantity)
+    if (added) {
+      list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
+    } else if (increased) {
+      const el = list.querySelector<HTMLElement>(`[data-cart-product="${CSS.escape(increased.productId)}"]`)
+      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [activeCart])
   const handleDiscountOpen = onOpenDiscountModal || onOpenDiscount || (() => {})
   const handleCheckoutOpen = onCheckout || onOpenPaymentModal || (() => {})
 
@@ -125,6 +145,7 @@ export function POSCart({
 
       {/* 2. Cart Items List */}
       <div
+        ref={listRef}
         style={{
           flex: 1,
           overflowY: 'auto',
@@ -175,13 +196,14 @@ export function POSCart({
           </div>
         ) : (
           activeCart.map((item) => (
-            <POSCartItem
-              key={item.id}
-              item={item}
-              onUpdateQuantity={onUpdateQuantity}
-              onOpenDiscount={handleDiscountOpen}
-              onRemove={onRemoveItem}
-            />
+            <div key={item.id} data-cart-product={item.productId}>
+              <POSCartItem
+                item={item}
+                onUpdateQuantity={onUpdateQuantity}
+                onOpenDiscount={handleDiscountOpen}
+                onRemove={onRemoveItem}
+              />
+            </div>
           ))
         )}
       </div>

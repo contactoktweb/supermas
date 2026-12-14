@@ -118,10 +118,33 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
     return owner && owner.getAttribute('data-sale-id') === saleId ? el : null
   }
 
+  const printedSaleRef = useRef<string | null>(null)
   const handlePrint = () => {
     const el = ticketMatchesSale()
-    if (el) void printThermalTicket(el)
+    if (!el) return
+    printedSaleRef.current = saleId
+    void printThermalTicket(el)
   }
+
+  // Enter en el comprobante: imprime la tirilla; si ya salió, pasa a la siguiente venta.
+  const enterActionRef = useRef<() => void>(() => {})
+  enterActionRef.current = () => {
+    if (view.status !== 'ready') return
+    if (printedSaleRef.current === saleId || autoPrintedSaleRef.current === saleId) onClose()
+    else handlePrint()
+  }
+  useEffect(() => {
+    if (!isOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'BUTTON' || t.tagName === 'A' || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
+      e.preventDefault()
+      enterActionRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isOpen])
 
   // Configuración → Punto de Venta: impresión automática de la tirilla al cobrar (una vez por venta,
   // y solo cuando la tirilla cargada es la de esta venta).
@@ -271,7 +294,7 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
             style={{ flex: 1, height: 42, fontSize: 13, fontWeight: 700, gap: 6 }}
           >
             <AppIcon name="print" size={16} />
-            <span>Imprimir Ticket</span>
+            <span>Imprimir Ticket (Enter)</span>
           </button>
 
           <button

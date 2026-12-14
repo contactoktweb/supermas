@@ -49,7 +49,9 @@ interface CloseCashSessionFormProps {
 }
 
 function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFormProps) {
-  const [countedCash, setCountedCash] = useState<number>(summary.expectedCashAmount)
+  // El conteo arranca vacío: si se llenara con lo esperado, la caja saldría "cuadrada" sin contar.
+  const [countedCash, setCountedCash] = useState<number>(0)
+  const [countEntered, setCountEntered] = useState(false)
   const [notes, setNotes] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -59,6 +61,11 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
   const { settings } = useRuntimeSettings()
   const tolerance = settings.cash.maxDifferenceToleranceAmount
   const difference = countedCash - summary.expectedCashAmount
+  // Ventas pagadas solo en efectivo: el total menos los demás medios (así la lista suma el total).
+  const salesCashOnly = Math.max(
+    0,
+    summary.totalSales - summary.salesCard - summary.salesTransfer - summary.salesCredit - summary.salesMixed
+  )
   const differenceKind = getDifferenceKind(difference, tolerance)
   const differenceDisplay =
     differenceKind === 'BALANCED' && difference !== 0
@@ -67,6 +74,10 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (!countEntered) {
+      setError('Escriba el efectivo que contó físicamente en la gaveta.')
+      return
+    }
     try {
       setSubmitting(true)
       setError(null)
@@ -88,11 +99,15 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
         </h4>
         <dl className="space-y-1.5">
           <SummaryRow label="Base inicial (+)" value={summary.openingFloat} />
-          <SummaryRow label="Ventas en efectivo (+)" value={summary.salesCash} valueClassName="text-emerald-700" />
+          <SummaryRow
+            label={summary.salesMixed > 0 ? 'Ventas en efectivo, con la parte en efectivo de pagos mixtos (+)' : 'Ventas en efectivo (+)'}
+            value={summary.salesCash}
+            valueClassName="text-emerald-700"
+          />
           <SummaryRow label="Entradas manuales (+)" value={summary.cashIn} />
           <SummaryRow label="Salidas / retiros manuales (-)" value={summary.cashOut} valueClassName="text-red-700" />
           <div className="flex justify-between gap-3 pt-2 border-t border-slate-200 text-sm font-extrabold text-gray-900">
-            <dt>Efectivo esperado en gaveta</dt>
+            <dt>Efectivo esperado en gaveta (base + ventas en efectivo + entradas − salidas)</dt>
             <dd className="font-mono text-emerald-800">{formatCOP(summary.expectedCashAmount)}</dd>
           </div>
         </dl>
@@ -100,11 +115,15 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
 
       <section className="p-3 rounded-xl bg-white border border-slate-200 space-y-1.5 text-[11px]" aria-labelledby={`${countedId}-other`}>
         <h4 id={`${countedId}-other`} className="font-bold text-gray-700">
-          Otros medios de pago (ventas electrónicas)
+          Ventas del turno por medio de pago
         </h4>
         <dl className="space-y-1">
+          <SummaryRow label="Efectivo" value={salesCashOnly} valueClassName="text-gray-500" />
           <SummaryRow label="Tarjetas débito/crédito" value={summary.salesCard} valueClassName="text-gray-500" />
           <SummaryRow label="Transferencias bancarias" value={summary.salesTransfer} valueClassName="text-gray-500" />
+          {summary.salesMixed > 0 && (
+            <SummaryRow label="Pagos mixtos (efectivo + otro medio)" value={summary.salesMixed} valueClassName="text-gray-500" />
+          )}
           <SummaryRow label="Ventas a crédito" value={summary.salesCredit} valueClassName="text-gray-500" />
           <div className="flex justify-between gap-3 pt-1 border-t border-slate-100 font-bold text-gray-800">
             <dt>Total ventas del turno ({summary.transactionsCount} transacciones)</dt>
@@ -122,7 +141,12 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
           <MoneyInput
             id={countedId}
             value={countedCash}
-            onValueChange={setCountedCash}
+            emptyWhenZero={!countEntered}
+            placeholder="Cuente el efectivo y escríbalo aquí"
+            onValueChange={(v) => {
+              setCountEntered(true)
+              setCountedCash(v)
+            }}
             required
             autoFocus
             className="font-mono font-bold"
@@ -130,16 +154,18 @@ function CloseCashSessionForm({ summary, onClose, onSubmit }: CloseCashSessionFo
         </div>
       </div>
 
+      {countEntered && (
       <div
-        className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 font-bold transition-colors ${differenceDisplay.className}`}
-        aria-live="polite"
-      >
-        <span className="flex items-center gap-2">
-          <AppIcon name={differenceDisplay.icon} size={18} />
-          <span>{differenceDisplay.label}</span>
-        </span>
-        <span className="font-mono text-sm font-black">{formatSignedCOP(difference)}</span>
-      </div>
+          className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 font-bold transition-colors ${differenceDisplay.className}`}
+          aria-live="polite"
+        >
+          <span className="flex items-center gap-2">
+            <AppIcon name={differenceDisplay.icon} size={18} />
+            <span>{differenceDisplay.label}</span>
+          </span>
+          <span className="font-mono text-sm font-black">{formatSignedCOP(difference)}</span>
+        </div>
+      )}
 
       <div className="form-field">
         <label htmlFor={notesId}>Observaciones de cierre / supervisor (opcional)</label>

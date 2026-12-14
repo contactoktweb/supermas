@@ -133,8 +133,10 @@ export function POSHeader({
             }
           >
             <i aria-hidden="true" />
-            {formatRegisterLabel(cashSession.registerName, cashSession.registerCode)}
-            {cashSession.isOwn === false && cashSession.ownerName ? ` · de ${cashSession.ownerName}` : ''}
+            <span className="pos-header-cash-label">
+              {formatRegisterLabel(cashSession.registerName, cashSession.registerCode)}
+              {cashSession.isOwn === false && cashSession.ownerName ? ` · de ${cashSession.ownerName}` : ''}
+            </span>
           </span>
         ) : (
           <Link href="/cajas" className="pos-header-cash is-closed" title="Solo transferencias hasta abrir la caja">

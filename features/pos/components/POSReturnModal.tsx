@@ -318,87 +318,81 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
               )}
 
               {/* Productos */}
-              {/* La columna "Devolver" siempre a la vista: con nombres largos la tabla se cortaba y no se veía. */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-700">¿Cuántas unidades devuelve?</span>
-                {!resume && (
-                  <button
-                    type="button"
-                    className="outline-button compact"
-                    disabled={submitting}
-                    onClick={() =>
-                      setQuantities(
-                        Object.fromEntries(sale.lines.map((l) => [l.productId, Math.max(0, l.soldQuantity - l.returnedQuantity)]))
-                      )
-                    }
-                  >
-                    Devolver todo
-                  </button>
-                )}
-              </div>
-              <div className="rounded-xl border border-slate-200 overflow-x-auto">
-                <table className="w-full text-sm" style={{ tableLayout: 'fixed', minWidth: 420 }}>
-                  <colgroup>
-                    <col />
-                    <col style={{ width: 70 }} />
-                    <col style={{ width: 78 }} />
-                    <col style={{ width: 104 }} />
-                  </colgroup>
-                  <thead className="bg-slate-50 text-xs text-slate-600">
-                    <tr>
-                      <th className="text-left px-3 py-2">Producto</th>
-                      <th className="text-right px-2 py-2">Vendidas</th>
-                      <th className="text-right px-2 py-2">Devueltas</th>
-                      <th className="text-right px-3 py-2">Devolver</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sale.lines.map((l) => {
-                      const max = Math.max(0, l.soldQuantity - l.returnedQuantity)
-                      const value = quantities[l.productId] || 0
-                      return (
-                        <tr key={l.productId} className="border-t border-slate-100">
-                          <td className="px-3 py-2">
-                            <strong className="block text-slate-900" style={{ wordBreak: 'break-word' }}>{l.name}</strong>
-                            <small className="text-slate-500">
-                              {l.sku} · {formatCOP(l.unitTotal)} c/u
-                            </small>
-                          </td>
-                          <td className="px-2 py-2 text-right">{l.soldQuantity}</td>
-                          <td className="px-2 py-2 text-right">{l.returnedQuantity}</td>
-                          <td className="px-3 py-2 text-right">
+              {/* 1. Qué devuelve: una fila por producto con botones − / + (antes la columna se cortaba) */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-600">1. ¿Qué devuelve?</h3>
+                  {!resume && (
+                    <button
+                      type="button"
+                      className="outline-button compact"
+                      disabled={submitting}
+                      onClick={() =>
+                        setQuantities(
+                          Object.fromEntries(sale.lines.map((l) => [l.productId, Math.max(0, l.soldQuantity - l.returnedQuantity)]))
+                        )
+                      }
+                    >
+                      Devolver todo
+                    </button>
+                  )}
+                </div>
+                <ul className="space-y-2">
+                  {sale.lines.map((l) => {
+                    const max = Math.max(0, l.soldQuantity - l.returnedQuantity)
+                    const value = quantities[l.productId] || 0
+                    const locked = max <= 0 || Boolean(resume) || submitting
+                    const setQty = (v: number) =>
+                      setQuantities((prev) => ({ ...prev, [l.productId]: Math.min(max, Math.max(0, v)) }))
+                    return (
+                      <li
+                        key={l.productId}
+                        className={`flex items-center gap-3 rounded-xl border p-3 ${value > 0 ? 'border-red-300 bg-red-50/40' : 'border-slate-200'}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <strong className="block text-sm text-slate-900" style={{ wordBreak: 'break-word' }}>{l.name}</strong>
+                          <small className="text-xs text-slate-500">
+                            {formatCOP(l.unitTotal)} c/u · vendidas {l.soldQuantity}
+                            {l.returnedQuantity > 0 ? ` · ya devueltas ${l.returnedQuantity}` : ''}
+                          </small>
+                        </div>
+                        {max <= 0 ? (
+                          <span className="text-xs font-bold text-slate-400">Ya devuelto</span>
+                        ) : (
+                          <div className="flex items-center gap-1 shrink-0" role="group" aria-label={`Unidades a devolver de ${l.name}`}>
+                            <button type="button" className="outline-button compact" style={{ width: 34, padding: 0, justifyContent: 'center' }} disabled={locked || value <= 0} onClick={() => setQty(value - 1)} aria-label="Una menos">
+                              −
+                            </button>
                             <input
-                              type="number"
-                              min={0}
-                              max={max}
-                              step="any"
-                              value={value === 0 ? '' : value}
-                              disabled={max <= 0 || Boolean(resume) || submitting}
-                              onChange={(e) => {
-                                const v = Math.min(max, Math.max(0, Number(e.target.value) || 0))
-                                setQuantities((prev) => ({ ...prev, [l.productId]: v }))
-                              }}
-                              placeholder={max <= 0 ? '—' : '0'}
+                              type="text"
+                              inputMode="decimal"
+                              value={value === 0 ? '' : String(value)}
+                              disabled={locked}
+                              onChange={(e) => setQty(Number(e.target.value.replace(',', '.')) || 0)}
+                              placeholder="0"
                               aria-label={`Unidades a devolver de ${l.name}`}
-                              className="w-20 h-9 text-right px-2 rounded-md border-2 border-slate-300 font-bold"
+                              className="w-14 h-9 text-center rounded-md border-2 border-slate-300 font-extrabold text-base"
                             />
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <button type="button" className="outline-button compact" style={{ width: 34, padding: 0, justifyContent: 'center' }} disabled={locked || value >= max} onClick={() => setQty(value + 1)} aria-label="Una más">
+                              +
+                            </button>
+                            <span className="text-xs text-slate-500 w-10 text-right">de {max}</span>
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="flex items-center justify-between rounded-xl bg-slate-900 text-white px-4 py-3">
+                  <span className="text-sm">Total a devolver (con IVA)</span>
+                  <strong className="text-xl font-black">{formatCOP(estimatedTotal)}</strong>
+                </div>
+              </section>
 
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-600">Valor aproximado a devolver (con IVA)</span>
-                <strong className="text-lg text-slate-900">{formatCOP(estimatedTotal)}</strong>
-              </div>
-
-              {/* Motivo */}
+              {/* 2. Motivo */}
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="text-xs font-bold text-slate-700">
-                  Motivo
+                  2. Motivo
                   <select
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
@@ -428,7 +422,7 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
 
               {/* Cómo se devuelve el dinero */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2 text-sm text-slate-700">
-                <strong className="block text-xs uppercase tracking-wide text-slate-600">Devolución del dinero</strong>
+                <strong className="block text-xs uppercase tracking-wide text-slate-600">3. Devolución del dinero</strong>
                 {hasCash && (
                   <p className="flex items-center gap-2">
                     <Banknote className="w-4 h-4 text-emerald-700" /> Lo pagado en efectivo sale de tu caja abierta.
@@ -466,7 +460,7 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
               {!resume && (
                 <label className="block text-xs font-bold text-slate-700">
                   <span className="flex items-center gap-1.5">
-                    <KeyRound className="w-4 h-4 text-orange-700" /> Código de autorización del encargado
+                    <KeyRound className="w-4 h-4 text-orange-700" /> 4. Código de autorización del encargado
                   </span>
                   <input
                     type="password"

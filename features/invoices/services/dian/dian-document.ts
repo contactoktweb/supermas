@@ -132,6 +132,11 @@ export interface DianLine {
   input: DianLineInput
   quantity: number
   unitPriceCents: number
+  /**
+   * Precio unitario exacto para el XML cuando el redondeo a centavos del precio sin IVA deja el
+   * neto unos centavos por encima de cantidad × precio (precios con IVA incluido). Ej. "10084.035".
+   */
+  priceAmountText?: string
   grossCents: number
   discountCents: number
   netCents: number
@@ -246,10 +251,22 @@ export function buildInvoiceDocument(input: DianInvoiceInput): DianInvoiceDocume
   if (!input.lines.length) problems.push(isNote ? 'La nota no tiene líneas.' : 'La factura no tiene líneas.')
 
   const lines: DianLine[] = input.lines.map((l, idx) => {
-    const unitPriceCents = toCents(l.unitPrice)
-    const grossCents = Math.round(l.quantity * unitPriceCents)
+    let unitPriceCents = toCents(l.unitPrice)
+    let grossCents = Math.round(l.quantity * unitPriceCents)
     const netCents = toCents(l.netAmount)
-    const discountCents = grossCents - netCents
+    let discountCents = grossCents - netCents
+    let priceAmountText: string | undefined
+    // Precio con IVA incluido: el precio sin IVA se guarda redondeado a centavos y, al multiplicar
+    // por la cantidad, el neto puede quedar unos centavos por encima del bruto. Eso no es un
+    // descuento negativo: se informa el precio unitario exacto (neto / cantidad) sin descuento.
+    if (discountCents < 0 && l.quantity > 0 && -discountCents <= Math.ceil(l.quantity) + 1) {
+      const exact = netCents / l.quantity / 100
+      priceAmountText = exact.toFixed(6).replace(/0+$/, '').replace(/\.$/, '.00')
+      if (/^\d+\.\d$/.test(priceAmountText)) priceAmountText += '0'
+      unitPriceCents = Math.round(netCents / l.quantity)
+      grossCents = netCents
+      discountCents = 0
+    }
     const taxCents = toCents(l.taxAmount)
     const rate = Number(l.taxRatePercent || 0)
 
@@ -278,6 +295,7 @@ export function buildInvoiceDocument(input: DianInvoiceInput): DianInvoiceDocume
       input: l,
       quantity: l.quantity,
       unitPriceCents,
+      ...(priceAmountText ? { priceAmountText } : {}),
       grossCents,
       discountCents: Math.max(0, discountCents),
       netCents,

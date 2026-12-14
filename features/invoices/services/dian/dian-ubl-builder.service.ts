@@ -167,7 +167,7 @@ export class DianUblBuilderService {
             )
           ),
           el('cac:Price', null,
-            el('cbc:PriceAmount', COP, formatCents(l.unitPriceCents)),
+            el('cbc:PriceAmount', COP, l.priceAmountText ?? formatCents(l.unitPriceCents)),
             el('cbc:BaseQuantity', { unitCode: '94' }, formatQuantity(1))
           )
         )

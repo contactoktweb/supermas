@@ -93,9 +93,12 @@ export class SalesService {
   /**
    * Obtiene estadísticas agregadas del módulo Ventas
    */
-  async getSalesStats(user: SalesUserContext = DEFAULT_USER): Promise<SaleStats> {
+  async getSalesStats(
+    user: SalesUserContext = DEFAULT_USER,
+    filters: { startDate?: string; endDate?: string; locationId?: string } = {}
+  ): Promise<SaleStats> {
     this.checkPermission(user, 'sales.read')
-    return this.repo.getStats()
+    return this.repo.getStats(filters)
   }
 
   /**

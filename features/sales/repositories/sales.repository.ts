@@ -12,6 +12,8 @@ import {
   SaleDocumentType,
 } from '../types'
 import { displayLabel, ACTION_LABELS } from '@/lib/labels/display-labels'
+import { bogotaDayEndIso, bogotaDayStartIso } from '@/lib/date-range'
+import { fetchAllRows } from '@/lib/supabase/fetch-all-rows'
 
 function mapDbPaymentMethodToDomain(pm?: string): PaymentMethod {
   switch (pm) {
@@ -281,11 +283,10 @@ export class SalesRepository {
     }
 
     if (filters.startDate) {
-      query = query.gte('created_at', filters.startDate)
+      query = query.gte('created_at', bogotaDayStartIso(filters.startDate))
     }
     if (filters.endDate) {
-      const endStr = filters.endDate.includes('T') ? filters.endDate : `${filters.endDate}T23:59:59.999Z`
-      query = query.lte('created_at', endStr)
+      query = query.lte('created_at', bogotaDayEndIso(filters.endDate))
     }
 
     query = query.order('created_at', { ascending: filters.sortDirection === 'asc' ? true : false })
@@ -759,10 +760,17 @@ export class SalesRepository {
   /**
    * Calcula estadísticas clave del módulo Ventas desde PostgreSQL
    */
-  async getStats(): Promise<SaleStats> {
-    const { data: sales, error } = await supabaseClient
-      .from('sales')
-      .select('id, total_amount, status, customer_id, sale_items ( quantity )')
+  async getStats(filters: { startDate?: string; endDate?: string; locationId?: string } = {}): Promise<SaleStats> {
+    // Los totales siguen los mismos filtros de fecha y sede de la lista (antes eran de toda la historia).
+    const { data: sales, error } = await fetchAllRows<any>((from, to) => {
+      let statsQuery = supabaseClient
+        .from('sales')
+        .select('id, total_amount, status, customer_id, sale_items ( quantity )')
+      if (filters.startDate) statsQuery = statsQuery.gte('created_at', bogotaDayStartIso(filters.startDate))
+      if (filters.endDate) statsQuery = statsQuery.lte('created_at', bogotaDayEndIso(filters.endDate))
+      if (filters.locationId && filters.locationId !== 'ALL') statsQuery = statsQuery.eq('location_id', filters.locationId)
+      return statsQuery.order('created_at', { ascending: false }).order('id').range(from, to)
+    })
 
     if (error || !sales) {
       return {

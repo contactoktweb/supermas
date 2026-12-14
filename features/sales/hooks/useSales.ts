@@ -38,7 +38,11 @@ export function useSales(initialFilters: SaleFilterParams = {}) {
   const fetchStats = useCallback(async () => {
     try {
       setStatsLoading(true)
-      const data = await salesService.getSalesStats()
+      const data = await salesService.getSalesStats(undefined, {
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+        locationId: filters.locationId,
+      })
       if (isMountedRef.current) {
         setStats(data)
       }
@@ -49,7 +53,7 @@ export function useSales(initialFilters: SaleFilterParams = {}) {
         setStatsLoading(false)
       }
     }
-  }, [])
+  }, [filters.startDate, filters.endDate, filters.locationId])
 
   const fetchSales = useCallback(async () => {
     try {

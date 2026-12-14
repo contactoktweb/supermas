@@ -12,6 +12,7 @@ import {
   DIANStatus,
   InvoicePaymentMethod,
 } from '../types'
+import { bogotaDayEndIso, bogotaDayStartIso } from '@/lib/date-range'
 
 /** Columnas de factura + relaciones. Incluye el snapshot de resolución y el estado real de transmisión DIAN. */
 const INVOICE_SELECT = `
@@ -336,10 +337,10 @@ export class InvoiceRepository {
     }
 
     if (filters.dateFrom) {
-      query = query.gte('created_at', filters.dateFrom)
+      query = query.gte('created_at', bogotaDayStartIso(filters.dateFrom))
     }
     if (filters.dateTo) {
-      query = query.lte('created_at', `${filters.dateTo}T23:59:59.999Z`)
+      query = query.lte('created_at', bogotaDayEndIso(filters.dateTo))
     }
 
     query = query.order('created_at', { ascending: false })

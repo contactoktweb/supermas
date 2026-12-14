@@ -38,8 +38,8 @@ interface POSPaymentModalProps {
 
 const ALL_PAYMENT_METHODS: { id: POSPaymentMethod; label: string; iconName: 'sales' | 'creditCard' | 'webOrders' | 'transfers' | 'wallet'; description: string }[] = [
   { id: 'EFECTIVO', label: 'Efectivo', iconName: 'sales', description: 'Pago en caja' },
-  { id: 'TARJETA', label: 'Tarjeta Débito/Crédito', iconName: 'creditCard', description: 'Datáfono Redeban' },
-  { id: 'TRANSFERENCIA', label: 'Transferencia QR', iconName: 'webOrders', description: 'Nequi / Bancolombia' },
+  { id: 'TARJETA', label: 'Tarjeta', iconName: 'creditCard', description: 'Datáfono Redeban' },
+  { id: 'TRANSFERENCIA', label: 'Transferencia', iconName: 'webOrders', description: 'Nequi / Bancolombia' },
   { id: 'MIXTO', label: 'Mixto', iconName: 'transfers', description: POS_CARD_PAYMENTS_ENABLED ? 'Efectivo + otro medio' : 'Efectivo + transferencia' },
   { id: 'CREDITO', label: 'Crédito', iconName: 'wallet', description: 'Cargo a la cuenta del cliente' },
 ]
@@ -104,6 +104,12 @@ export function POSPaymentModal({
       setBankAccountId?.(redebanAccount.id)
     }
   }, [isOpen, lockToRedeban, redebanAccount, bankAccountId, setBankAccountId])
+  // Si solo hay una cuenta bancaria posible, se elige sola (un paso menos para la cajera).
+  useEffect(() => {
+    if (isOpen && needsBank && !lockToRedeban && !bankAccountId && usableAccounts.length === 1) {
+      setBankAccountId?.(usableAccounts[0].id)
+    }
+  }, [isOpen, needsBank, lockToRedeban, bankAccountId, usableAccounts, setBankAccountId])
   const isCredit = paymentMethod === 'CREDITO'
   const creditStatus = getCustomerCreditStatus(customer, amountDue)
   const creditBlocked = isCredit && !creditStatus.allowed
@@ -120,19 +126,19 @@ export function POSPaymentModal({
 
   if (!isOpen) return null
 
-  const handleBillClick = (bill: number) => {
-    setAmountPaid(bill)
-  }
-
-  const handleExactClick = () => {
-    setAmountPaid(totalAmount)
-  }
-
   const totalUnits = totals.totalUnits || totals.itemCount || 0
   const taxTotal = totals.taxTotal || totals.taxAmount || 0
+  const confirmDisabled =
+    loading || isInsufficient || totalAmount <= 0 || bankMissing || mixedInvalid || creditBlocked || approvalMissing
+
+  const sectionLabel: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }
+  const bigInput = (invalid: boolean): React.CSSProperties => ({
+    width: '100%', height: 52, padding: '0 14px 0 30px', fontSize: 24, fontWeight: 800, borderRadius: 10,
+    border: invalid ? '2px solid #ef4444' : '2px solid #cbd5e1', background: '#fff', color: 'var(--navy)', outline: 'none',
+  })
 
   return (
-    <div className="drawer-backdrop modal-center" onClick={onClose}>
+    <div className="drawer-backdrop modal-center" onClick={loading ? undefined : onClose}>
       <div
         className="modal-card animate-scale-up"
         onClick={(e) => e.stopPropagation()}
@@ -140,102 +146,39 @@ export function POSPaymentModal({
         aria-modal="true"
         aria-labelledby="payment-modal-title"
         style={{
-          width: 'min(100%, 580px)',
+          width: 'min(100%, 520px)',
           background: '#ffffff',
           borderRadius: 16,
           boxShadow: '0 24px 50px rgba(0, 27, 92, 0.22)',
-          padding: 24,
-          maxHeight: '92vh',
+          maxHeight: '94vh',
           display: 'flex',
           flexDirection: 'column',
-          gap: 18,
           border: '1px solid var(--line)',
+          overflow: 'hidden',
         }}
       >
-        {/* 1. Modal Header (Super Más Standard) */}
-        <div className="modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="modal-header-title" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              className="modal-icon-badge"
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 10,
-                background: '#edf2fa',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <AppIcon name="creditCard" size={20} color="var(--navy)" />
+        {/* Encabezado: total grande y cliente */}
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <h3 id="payment-modal-title" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#64748b' }}>
+              Total a cobrar · {customer?.displayName || (customer as any)?.name || 'Consumidor Final'}
+            </h3>
+            <div style={{ fontSize: 36, fontWeight: 900, color: 'var(--navy)', lineHeight: 1.1, letterSpacing: '-0.02em' }}>
+              {formatCOP(totalAmount)}
             </div>
-            <div>
-              <h3 id="payment-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--navy)' }}>
-                Finalizar Venta & Cobro
-              </h3>
-              <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                Cliente: <strong style={{ color: 'var(--navy)' }}>{customer?.displayName || (customer as any)?.name || 'Consumidor Final'}</strong>
-              </p>
-            </div>
+            <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748b' }}>
+              {totalUnits} {totalUnits === 1 ? 'producto' : 'productos'} · IVA incluido {formatCOP(taxTotal)}
+            </p>
           </div>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onClose}
-            disabled={loading}
-            aria-label="Cerrar modal"
-            style={{ width: 32, height: 32 }}
-          >
+          <button type="button" className="icon-button" onClick={onClose} disabled={loading} aria-label="Cerrar" style={{ width: 32, height: 32, flexShrink: 0 }}>
             <AppIcon name="close" size={16} />
           </button>
         </div>
 
-        {/* 2. Total to Pay Banner (Super Más Signature Card) */}
-        <div
-          style={{
-            background: 'linear-gradient(135deg, var(--navy) 0%, #002370 100%)',
-            borderRadius: 14,
-            padding: '16px 20px',
-            color: '#ffffff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            boxShadow: '0 6px 18px rgba(0, 27, 92, 0.18)',
-          }}
-        >
-          <div>
-            <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#93c5fd' }}>
-              Total a Cobrar
-            </span>
-            <div style={{ fontSize: 32, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.1, marginTop: 2 }}>
-              {formatCOP(totalAmount)}
-            </div>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: '#cbd5e1' }}>
-              {totalUnits} {totalUnits === 1 ? 'producto' : 'productos'} · Sin IVA: {formatCOP(totalAmount - taxTotal)} · IVA: {formatCOP(taxTotal)}
-            </p>
-          </div>
-
-          <div
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 12,
-              background: 'rgba(255, 255, 255, 0.12)',
-              display: 'grid',
-              placeItems: 'center',
-              color: '#38bdf8',
-            }}
-          >
-            <AppIcon name="sales" size={24} color="#38bdf8" />
-          </div>
-        </div>
-
-        {/* 3. Payment Method Grid */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}>
-            Método de Pago
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 10 }}>
+        {/* Cuerpo con desplazamiento: el botón Cobrar siempre queda a la vista */}
+        <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Medio de pago: una sola fila */}
+          <div role="radiogroup" aria-label="Medio de pago" style={{ display: 'grid', gridTemplateColumns: `repeat(${PAYMENT_METHODS.length}, minmax(0, 1fr))`, gap: 6 }}>
             {PAYMENT_METHODS.map((method) => {
               const isSelected = paymentMethod === method.id
               const needsCash = method.id === 'EFECTIVO' || method.id === 'MIXTO'
@@ -245,375 +188,187 @@ export function POSPaymentModal({
                 <button
                   key={method.id}
                   type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   disabled={isUnavailable}
-                  title={creditUnavailable ? creditStatus.reason : isUnavailable ? 'Requiere caja abierta en esta sede' : undefined}
+                  title={creditUnavailable ? creditStatus.reason : isUnavailable ? 'Requiere caja abierta en esta sede' : method.description}
                   onClick={() => {
                     setPaymentMethod(method.id)
-                    if (method.id !== 'EFECTIVO') {
-                      setAmountPaid(totalAmount)
-                    }
+                    if (method.id !== 'EFECTIVO') setAmountPaid(totalAmount)
                   }}
                   style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '12px 8px',
-                    borderRadius: 12,
-                    border: isSelected ? '2px solid var(--navy)' : '1.5px solid #cbd5e1',
-                    background: isSelected ? '#edf2fa' : '#ffffff',
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
+                    height: 64, padding: '0 4px', borderRadius: 10,
+                    border: isSelected ? '2px solid var(--navy)' : '1px solid #cbd5e1',
+                    background: isSelected ? 'var(--navy)' : '#ffffff',
+                    color: isSelected ? '#ffffff' : '#334155',
                     cursor: isUnavailable ? 'not-allowed' : 'pointer',
-                    opacity: isUnavailable ? 0.45 : 1,
-                    transition: 'all 0.15s ease',
-                    textAlign: 'center',
-                    boxShadow: isSelected ? '0 4px 12px rgba(0, 27, 92, 0.1)' : 'none',
+                    opacity: isUnavailable ? 0.4 : 1,
+                    fontSize: 12, fontWeight: 700, minWidth: 0, overflow: 'hidden',
                   }}
                 >
-                  <div style={{ marginBottom: 6 }}>
-                    <AppIcon name={method.iconName} size={20} color={isSelected ? 'var(--navy)' : '#64748b'} />
-                  </div>
-                  <strong style={{ fontSize: 12, fontWeight: isSelected ? 800 : 700, color: isSelected ? 'var(--navy)' : '#334155' }}>
-                    {method.label}
-                  </strong>
+                  <AppIcon name={method.iconName} size={18} color={isSelected ? '#ffffff' : '#64748b'} />
+                  <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'clamp(10px, 2.6vw, 12px)' }}>{method.label}</span>
                 </button>
               )
             })}
           </div>
-        </div>
 
-        {!canReceiveCash && (
-          <p
-            role="note"
-            style={{ margin: 0, padding: '10px 12px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12, lineHeight: 1.45 }}
-          >
-            No tienes caja abierta en esta sede: puedes cobrar por transferencia o abrir tu caja en el módulo Cajas para recibir efectivo.
-          </p>
-        )}
+          {!canReceiveCash && (
+            <p role="note" style={{ margin: 0, padding: '8px 12px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12 }}>
+              Sin caja abierta en esta sede no se recibe efectivo. Abre tu caja en Cajas o cobra por transferencia.
+            </p>
+          )}
 
-        {/* 3b. Cuenta bancaria que recibe el dinero (contabilidad PUC por cuenta exacta) */}
-        {needsBank && (
-          <div style={{ background: '#f8fafc', border: '1.5px solid var(--line)', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {paymentMethod === 'MIXTO' && (
-              <>
-                <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}>
-                  Parte en efectivo
-                </label>
-                <MoneyInput
-                  value={mixedCashAmount}
-                  emptyWhenZero
-                  onValueChange={(v) => setMixedCashAmount?.(v)}
-                  placeholder="0"
-                  style={{ width: '100%', height: 42, padding: '0 12px', fontSize: 18, fontWeight: 800, borderRadius: 10, border: mixedInvalid ? '2px solid #ef4444' : '2px solid #cbd5e1', color: 'var(--navy)' }}
-                />
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 12, color: '#334155' }}>
-                    Resto ({formatCOP(Math.max(0, totalAmount - mixedCashAmount))}) con:
+          {/* Efectivo: recibido y cambio lado a lado */}
+          {isCash && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'end' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={sectionLabel}>Recibido</span>
+                  <span style={{ position: 'relative', display: 'block' }}>
+                    <span aria-hidden="true" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 20, fontWeight: 800, color: '#94a3b8' }}>$</span>
+                    <MoneyInput ref={cashInputRef} value={amountPaid} emptyWhenZero onValueChange={setAmountPaid} placeholder="0" style={bigInput(isInsufficient)} />
                   </span>
+                </label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '0 4px 6px' }}>
+                  <span style={sectionLabel}>{isInsufficient ? 'Falta' : 'Cambio'}</span>
+                  <strong style={{ fontSize: 28, fontWeight: 900, lineHeight: 1.1, color: isInsufficient ? '#b91c1c' : '#15803d' }}>
+                    {formatCOP(isInsufficient ? amountDue - amountPaid : change)}
+                  </strong>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
+                <button type="button" onClick={() => setAmountPaid(totalAmount)} className="outline-button" style={{ height: 36, fontSize: 12, fontWeight: 700, justifyContent: 'center', color: 'var(--navy)' }}>
+                  Exacto
+                </button>
+                {QUICK_BILLS.map((bill) => (
+                  <button key={bill} type="button" onClick={() => setAmountPaid(bill)} className="outline-button" style={{ height: 36, fontSize: 12, fontWeight: 700, justifyContent: 'center', color: 'var(--navy)' }}>
+                    ${(bill / 1000).toFixed(0)}k
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Mixto: parte en efectivo y medio del resto */}
+          {paymentMethod === 'MIXTO' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'end' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={sectionLabel}>Parte en efectivo</span>
+                <span style={{ position: 'relative', display: 'block' }}>
+                  <span aria-hidden="true" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 20, fontWeight: 800, color: '#94a3b8' }}>$</span>
+                  <MoneyInput value={mixedCashAmount} emptyWhenZero onValueChange={(v) => setMixedCashAmount?.(v)} placeholder="0" style={bigInput(mixedInvalid)} />
+                </span>
+              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={sectionLabel}>Resto {formatCOP(Math.max(0, totalAmount - mixedCashAmount))} con</span>
+                <div style={{ display: 'flex', gap: 6 }}>
                   {MIXED_REST_METHODS.map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setMixedRestMethod?.(m)}
                       className={mixedRestMethod === m ? 'primary-button compact' : 'outline-button compact'}
-                      style={{ height: 28, fontSize: 11, padding: '0 10px' }}
+                      style={{ flex: 1, height: 40, fontSize: 12, justifyContent: 'center' }}
                     >
                       {m === 'TRANSFERENCIA' ? 'Transferencia' : 'Tarjeta'}
                     </button>
                   ))}
                 </div>
-              </>
-            )}
-            {usesCard && (
-              <>
-                <label
-                  htmlFor="pos-card-approval"
-                  style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}
-                >
-                  Número de aprobación (voucher Redeban)
-                </label>
-                <input
-                  id="pos-card-approval"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={12}
-                  value={cardApprovalCode}
-                  onChange={(e) => setCardApprovalCode?.(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 12))}
-                  placeholder="Ej. 123456"
-                  aria-describedby="pos-card-approval-help"
-                  style={{ width: '100%', height: 42, padding: '0 12px', fontSize: 18, fontWeight: 800, letterSpacing: '0.1em', borderRadius: 10, border: approvalMissing ? '2px solid #f59e0b' : '2px solid #cbd5e1', color: 'var(--navy)' }}
-                />
-                <span id="pos-card-approval-help" style={{ fontSize: 11, color: '#64748b' }}>
-                  Cobra primero en el datáfono y copia el número de aprobación que sale en el voucher.
-                </span>
-              </>
-            )}
-            <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}>
-              {usesCard ? 'Cuenta bancaria donde abona Redeban' : 'Cuenta bancaria que recibe el dinero'}
-            </label>
-            {lockToRedeban && redebanAccount ? (
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--navy)' }}>
-                {accountLabel(redebanAccount)}
-                <span style={{ display: 'block', fontSize: 11, fontWeight: 500, color: '#64748b' }}>
-                  Datáfono Redeban{redeban?.terminalId ? ` · Terminal ${redeban.terminalId}` : ''}
-                  {redeban?.merchantCode ? ` · CU ${redeban.merchantCode}` : ''}
-                </span>
               </div>
+            </div>
+          )}
+
+          {/* Tarjeta: número de aprobación del voucher */}
+          {usesCard && (
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={sectionLabel}>N.º de aprobación del voucher (cobra primero en el datáfono)</span>
+              <input
+                id="pos-card-approval"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={12}
+                value={cardApprovalCode}
+                onChange={(e) => setCardApprovalCode?.(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 12))}
+                placeholder="Ej. 123456"
+                style={{ width: '100%', height: 48, padding: '0 14px', fontSize: 20, fontWeight: 800, letterSpacing: '0.08em', borderRadius: 10, border: approvalMissing ? '2px solid #f59e0b' : '2px solid #cbd5e1', color: 'var(--navy)' }}
+              />
+            </label>
+          )}
+
+          {/* Cuenta que recibe: solo se pregunta si hay más de una opción */}
+          {needsBank && (
+            lockToRedeban && redebanAccount ? (
+              <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
+                Abona en <strong style={{ color: 'var(--navy)' }}>{accountLabel(redebanAccount)}</strong> (datáfono{redeban?.terminalId ? ` ${redeban.terminalId}` : ''})
+              </p>
             ) : usableAccounts.length === 0 ? (
               <p style={{ margin: 0, fontSize: 12, color: '#991b1b' }}>
-                No hay cuentas bancarias con subcuenta PUC configurada. Un administrador debe configurarlas en Tesorería.
+                No hay cuentas bancarias configuradas. Un administrador debe configurarlas en Tesorería.
+              </p>
+            ) : usableAccounts.length === 1 ? (
+              <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
+                Entra a <strong style={{ color: 'var(--navy)' }}>{accountLabel(usableAccounts[0])}</strong>
               </p>
             ) : (
-              <SelectField
-                value={bankAccountId}
-                size="md"
-                onChange={(value) => setBankAccountId?.(value)}
-              >
-                <option value="">Seleccione la cuenta…</option>
-                {usableAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>{accountLabel(a)}</option>
-                ))}
-              </SelectField>
-            )}
-          </div>
-        )}
-
-        {isCredit && (
-          <div
-            role="note"
-            style={{ background: '#f8fafc', border: '1.5px solid var(--line)', borderRadius: 14, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}
-          >
-            <div>
-              <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', color: '#64748b', display: 'block' }}>Cupo disponible</span>
-              <strong style={{ fontSize: 18, fontWeight: 900, color: 'var(--navy)' }}>{formatCOP(creditStatus.available)}</strong>
-            </div>
-            <div>
-              <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', color: '#64748b', display: 'block' }}>Cupo después de la venta</span>
-              <strong style={{ fontSize: 18, fontWeight: 900, color: creditBlocked ? '#b91c1c' : '#15803d' }}>
-                {formatCOP(creditStatus.available - amountDue)}
-              </strong>
-            </div>
-            <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 12, color: creditBlocked ? '#991b1b' : '#334155', lineHeight: 1.45 }}>
-              {creditBlocked
-                ? creditStatus.reason
-                : 'La venta queda pendiente de pago en Cuentas por cobrar, con vencimiento según el plazo de crédito del cliente.'}
-            </p>
-          </div>
-        )}
-
-        {/* 4. Cash Amount Section (When Cash is Selected) */}
-        {isCash && (
-          <div
-            style={{
-              background: '#f8fafc',
-              border: '1.5px solid var(--line)',
-              borderRadius: 14,
-              padding: 16,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--navy)' }}>
-                Monto Recibido en Efectivo
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={sectionLabel}>{usesCard ? 'Cuenta donde abona el datáfono' : 'Cuenta que recibe'}</span>
+                <SelectField value={bankAccountId} size="md" onChange={(value) => setBankAccountId?.(value)}>
+                  <option value="">Seleccione la cuenta…</option>
+                  {usableAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>{accountLabel(a)}</option>
+                  ))}
+                </SelectField>
               </label>
-              <button
-                type="button"
-                onClick={handleExactClick}
-                className="outline-button compact"
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  height: 26,
-                  padding: '0 10px',
-                  borderRadius: 6,
-                  background: '#eef4fd',
-                  color: 'var(--navy)',
-                  borderColor: '#93c5fd',
-                }}
-              >
-                Paga Exacto ({formatCOP(totalAmount)})
-              </button>
-            </div>
+            )
+          )}
 
-            {/* Input with Currency Prefix */}
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <span
-                style={{
-                  position: 'absolute',
-                  left: 14,
-                  fontSize: 20,
-                  fontWeight: 800,
-                  color: '#94a3b8',
-                  pointerEvents: 'none',
-                }}
-              >
-                $
-              </span>
-              <MoneyInput
-                ref={cashInputRef}
-                value={amountPaid}
-                emptyWhenZero
-                onValueChange={setAmountPaid}
-                placeholder="0"
-                style={{
-                  width: '100%',
-                  height: 48,
-                  paddingLeft: 34,
-                  paddingRight: 14,
-                  fontSize: 22,
-                  fontWeight: 800,
-                  borderRadius: 10,
-                  border: isInsufficient ? '2px solid #ef4444' : '2px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: 'var(--navy)',
-                  outline: 'none',
-                  boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.05)',
-                }}
-              />
-            </div>
-
-            {/* Quick Bill Preset Chips */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>
-                Billetes sugeridos / agregar
-              </span>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                {QUICK_BILLS.map((bill) => (
-                  <button
-                    key={bill}
-                    type="button"
-                    onClick={() => handleBillClick(bill)}
-                    className="outline-button"
-                    style={{
-                      height: 34,
-                      borderRadius: 8,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      background: '#ffffff',
-                      borderColor: '#cbd5e1',
-                      color: 'var(--navy)',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    ${(bill / 1000).toFixed(0)}k
-                  </button>
-                ))}
+          {/* Crédito: cupo */}
+          {isCredit && (
+            <div role="note" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, color: '#334155' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Cupo disponible</span>
+                <strong>{formatCOP(creditStatus.available)}</strong>
               </div>
-            </div>
-
-            {/* Change / Vuelto Line */}
-            <div
-              style={{
-                paddingTop: 10,
-                borderTop: '1px solid var(--line)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', color: '#64748b', display: 'block' }}>
-                  Cambio / Vuelto
-                </span>
-                <strong style={{ fontSize: 24, fontWeight: 900, color: isInsufficient ? '#94a3b8' : '#15803d' }}>
-                  {formatCOP(change)}
-                </strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Después de esta venta</span>
+                <strong style={{ color: creditBlocked ? '#b91c1c' : '#15803d' }}>{formatCOP(creditStatus.available - amountDue)}</strong>
               </div>
-
-              {isInsufficient && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: '#b91c1c',
-                    background: '#fee2e2',
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    border: '1px solid #fecaca',
-                  }}
-                >
-                  <AppIcon name="warning" size={16} color="#b91c1c" />
-                  <span>Faltan {formatCOP(amountDue - amountPaid)}</span>
-                </div>
-              )}
+              <p style={{ margin: 0, fontSize: 12, color: creditBlocked ? '#991b1b' : '#64748b' }}>
+                {creditBlocked ? creditStatus.reason : 'Queda en Cuentas por cobrar con el plazo del cliente.'}
+              </p>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Error Banner if any */}
-        {error && (
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: '#fee2e2',
-              border: '1px solid #fecaca',
-              color: '#991b1b',
-              fontSize: 12,
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <AppIcon name="warning" size={16} color="#991b1b" />
-            <span>{error}</span>
-          </div>
-        )}
+          {error && (
+            <div role="alert" style={{ padding: '10px 12px', borderRadius: 8, background: '#fee2e2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AppIcon name="warning" size={16} color="#991b1b" />
+              <span>{error}</span>
+            </div>
+          )}
+        </div>
 
-        {/* 5. Modal Footer (Super Más Standard Actions) */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            gap: 12,
-            paddingTop: 12,
-            borderTop: '1px solid var(--line)',
-            marginTop: 'auto',
-          }}
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="outline-button"
-            style={{
-              height: 42,
-              padding: '0 18px',
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 700,
-            }}
-          >
+        {/* Pie: un solo botón grande para cobrar */}
+        <div style={{ padding: '12px 20px 16px', borderTop: '1px solid var(--line)', display: 'flex', gap: 10 }}>
+          <button type="button" onClick={onClose} disabled={loading} className="outline-button" style={{ height: 50, padding: '0 16px', borderRadius: 10, fontSize: 13, fontWeight: 700 }}>
             Cancelar
           </button>
-
           <button
             type="button"
             onClick={onConfirmPayment}
-            disabled={loading || isInsufficient || totalAmount <= 0 || bankMissing || mixedInvalid || creditBlocked || approvalMissing}
+            disabled={confirmDisabled}
             className="primary-button"
             style={{
-              height: 42,
-              padding: '0 24px',
-              borderRadius: 10,
-              fontSize: 14,
-              fontWeight: 800,
-              background: isCash ? 'var(--red)' : 'var(--navy)',
-              gap: 8,
-              boxShadow: isCash ? '0 4px 12px rgba(254, 17, 12, 0.25)' : '0 4px 12px rgba(0, 27, 92, 0.25)',
-              opacity: loading || isInsufficient || totalAmount <= 0 || bankMissing || mixedInvalid ? 0.5 : 1,
-              cursor: loading || isInsufficient || totalAmount <= 0 || bankMissing || mixedInvalid ? 'not-allowed' : 'pointer',
+              flex: 1, height: 50, borderRadius: 10, fontSize: 16, fontWeight: 800, gap: 8, justifyContent: 'center',
+              background: 'var(--red)',
+              opacity: confirmDisabled ? 0.5 : 1,
+              cursor: confirmDisabled ? 'not-allowed' : 'pointer',
             }}
           >
-            <AppIcon name="check" size={16} />
-            <span>{loading ? 'Procesando Venta...' : `Confirmar & Cobrar (${formatCOP(totalAmount)})`}</span>
+            <AppIcon name="check" size={18} />
+            <span>{loading ? 'Procesando…' : `Cobrar ${formatCOP(totalAmount)}`}</span>
           </button>
         </div>
       </div>

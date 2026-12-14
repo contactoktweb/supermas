@@ -124,6 +124,27 @@ export function POSPaymentModal({
     }
   }, [isOpen, isCash])
 
+  // Enter cobra de una (la tirilla se imprime sola si está activada la impresión automática).
+  const canConfirmNow =
+    !loading && !isInsufficient && totalAmount > 0 && !bankMissing && !mixedInvalid && !creditBlocked && !approvalMissing
+  const enterConfirmRef = useRef<() => void>(() => {})
+  enterConfirmRef.current = () => {
+    if (canConfirmNow) void onConfirmPayment()
+  }
+  useEffect(() => {
+    if (!isOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+      const t = e.target as HTMLElement | null
+      // En un botón, Enter sigue activando ese botón; en listas desplegables no se cobra.
+      if (t && (t.tagName === 'BUTTON' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.closest('[role="listbox"]'))) return
+      e.preventDefault()
+      enterConfirmRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isOpen])
+
   if (!isOpen) return null
 
   const totalUnits = totals.totalUnits || totals.itemCount || 0
@@ -369,6 +390,7 @@ export function POSPaymentModal({
           >
             <AppIcon name="check" size={18} />
             <span>{loading ? 'Procesando…' : `Cobrar ${formatCOP(totalAmount)}`}</span>
+            {!loading && <kbd style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, opacity: 0.8, border: '1px solid rgba(255,255,255,.5)', borderRadius: 4, padding: '1px 5px' }}>Enter</kbd>}
           </button>
         </div>
       </div>

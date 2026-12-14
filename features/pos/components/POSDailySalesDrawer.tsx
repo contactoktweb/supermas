@@ -51,19 +51,22 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
 
   // Calculate shift stats
   const totalSalesCount = sales.length
-  const totalRevenue = sales.reduce((acc, s) => acc + s.totalAmount, 0)
-  
+  // Totales netos: lo vendido menos lo devuelto de cada venta.
+  const net = (s: POSDailySaleSummary) => Math.max(0, s.totalAmount - (s.returnedAmount || 0))
+  const totalRevenue = sales.reduce((acc, s) => acc + net(s), 0)
+  const totalReturned = sales.reduce((acc, s) => acc + (s.returnedAmount || 0), 0)
+
   const cashTotal = sales
     .filter((s) => s.paymentMethod === 'EFECTIVO')
-    .reduce((acc, s) => acc + s.totalAmount, 0)
+    .reduce((acc, s) => acc + net(s), 0)
 
   const cardTotal = sales
     .filter((s) => s.paymentMethod === 'TARJETA')
-    .reduce((acc, s) => acc + s.totalAmount, 0)
+    .reduce((acc, s) => acc + net(s), 0)
 
   const transferTotal = sales
     .filter((s) => s.paymentMethod === 'TRANSFERENCIA')
-    .reduce((acc, s) => acc + s.totalAmount, 0)
+    .reduce((acc, s) => acc + net(s), 0)
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -127,7 +130,10 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                 ${totalRevenue.toLocaleString('es-CO')}
               </div>
               <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
-                <span>{totalSalesCount} {totalSalesCount === 1 ? 'ticket emitido' : 'tickets emitidos'}</span>
+                <span>
+                  {totalSalesCount} {totalSalesCount === 1 ? 'ticket emitido' : 'tickets emitidos'}
+                  {totalReturned > 0 ? ` · devoluciones -$${totalReturned.toLocaleString('es-CO')}` : ''}
+                </span>
                 <span className="text-emerald-400 font-semibold">Caja Abierta</span>
               </div>
             </div>
@@ -213,6 +219,19 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                         ${sale.totalAmount.toLocaleString('es-CO')}
                       </span>
                     </div>
+                    {sale.electronicNumber && (
+                      <p className="text-[11px] text-slate-500">Factura electrónica {sale.electronicNumber}</p>
+                    )}
+                    {(sale.returnedAmount || 0) > 0 && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-red-50 border border-red-200 px-2 py-1 text-[11px] text-red-800">
+                        <span className="flex items-center gap-1 font-bold">
+                          <Undo2 className="w-3 h-3" />
+                          {(sale.returnedAmount || 0) >= sale.totalAmount ? 'Devuelta completa' : 'Devolución parcial'}
+                          {sale.returnCodes && sale.returnCodes.length > 0 ? ` · ${sale.returnCodes.join(', ')}` : ''}
+                        </span>
+                        <span className="font-black">-${(sale.returnedAmount || 0).toLocaleString('es-CO')}</span>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
                       <span className="text-slate-600 flex items-center gap-1 truncate max-w-[180px]">
@@ -239,7 +258,7 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                             Reimprimir
                           </button>
                         )}
-                        {onReturnSale && (
+                        {onReturnSale && (sale.returnedAmount || 0) < sale.totalAmount && (
                         <button
                           type="button"
                           onClick={() => onReturnSale(sale.saleId)}

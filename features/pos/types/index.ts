@@ -189,6 +189,11 @@ export interface POSDailySaleSummary {
   totalAmount: number
   paymentMethod: POSPaymentMethod
   status: string
+  /** Devoluciones de la venta (valor con IVA) y sus códigos DEV-… */
+  returnedAmount?: number
+  returnCodes?: string[]
+  /** Número de la factura electrónica (p. ej. FB449) */
+  electronicNumber?: string
 }
 
 export interface POSOpenCashSession {

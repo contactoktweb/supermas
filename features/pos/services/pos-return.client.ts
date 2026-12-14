@@ -76,14 +76,36 @@ const customerName = (c: any) =>
 export async function searchPOSSales(term: string): Promise<POSReturnSaleOption[]> {
   const q = term.trim().replace(/[%_,()]/g, '')
   if (!q) return []
-  const { data, error } = await supabaseClient
-    .from('sales')
-    .select('id, sale_number, created_at, total_amount, customer:customers ( first_name, last_name, company_name )')
-    .ilike('sale_number', `%${q}%`)
-    .order('created_at', { ascending: false })
-    .limit(10)
-  if (error) throw new Error('No fue posible buscar la venta.')
-  return (data || []).map((s: any) => ({
+  const select = 'id, sale_number, created_at, total_amount, customer:customers ( first_name, last_name, company_name )'
+
+  // También por número de factura electrónica (p. ej. "FB449" o "449"): cualquier día y cualquier caja.
+  const invMatch = q.toUpperCase().match(/^([A-Z]*)\s*-?\s*(\d+)$/)
+  let invoiceSaleIds: string[] = []
+  if (invMatch) {
+    let invQuery = supabaseClient
+      .from('electronic_invoices')
+      .select('sale_id')
+      .eq('document_type', 'INVOICE')
+      .eq('number', Number(invMatch[2]))
+      .not('sale_id', 'is', null)
+      .limit(10)
+    if (invMatch[1]) invQuery = invQuery.eq('prefix', invMatch[1])
+    const { data: invs } = await invQuery
+    invoiceSaleIds = ((invs as any[]) || []).map((i) => i.sale_id).filter(Boolean)
+  }
+
+  const [bySaleNumber, byInvoice] = await Promise.all([
+    supabaseClient.from('sales').select(select).ilike('sale_number', `%${q}%`).order('created_at', { ascending: false }).limit(10),
+    invoiceSaleIds.length
+      ? supabaseClient.from('sales').select(select).in('id', invoiceSaleIds)
+      : Promise.resolve({ data: [] as any[], error: null }),
+  ])
+  if (bySaleNumber.error && byInvoice.error) throw new Error('No fue posible buscar la venta.')
+  const seen = new Set<string>()
+  const data = [...((byInvoice.data as any[]) || []), ...((bySaleNumber.data as any[]) || [])].filter((s) =>
+    seen.has(s.id) ? false : (seen.add(s.id), true)
+  )
+  return data.slice(0, 10).map((s: any) => ({
     id: s.id,
     saleNumber: s.sale_number,
     createdAt: s.created_at,

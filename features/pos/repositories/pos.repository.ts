@@ -562,6 +562,35 @@ export class POSRepository {
       return []
     }
 
+    // Devoluciones y número de factura electrónica de cada venta (para mostrarlos en "Mis ventas")
+    const saleIds = (sales as any[]).map((s) => s.id)
+    const returnsBySale = new Map<string, { amount: number; codes: string[] }>()
+    const invoiceBySale = new Map<string, string>()
+    if (saleIds.length > 0) {
+      const [retRes, invRes] = await Promise.all([
+        supabaseClient
+          .from('returns')
+          .select('source_document_id, code, total_amount, status')
+          .eq('source_document_type', 'SALE')
+          .neq('status', 'CANCELLED')
+          .in('source_document_id', saleIds),
+        supabaseClient
+          .from('electronic_invoices')
+          .select('sale_id, prefix, number')
+          .eq('document_type', 'INVOICE')
+          .in('sale_id', saleIds),
+      ])
+      for (const r of (retRes.data as any[]) || []) {
+        const cur = returnsBySale.get(r.source_document_id) || { amount: 0, codes: [] }
+        cur.amount += Number(r.total_amount || 0)
+        if (r.code) cur.codes.push(r.code)
+        returnsBySale.set(r.source_document_id, cur)
+      }
+      for (const i of (invRes.data as any[]) || []) {
+        if (i.sale_id && i.number != null) invoiceBySale.set(i.sale_id, `${i.prefix || ''}${i.number}`)
+      }
+    }
+
     return sales.map((s: any) => {
       const cust = s.customers || {}
       const customerName = cust.company_name || `${cust.first_name || ''} ${cust.last_name || ''}`.trim() || 'Consumidor Final'
@@ -579,6 +608,9 @@ export class POSRepository {
         totalAmount: Number(s.total_amount || 0),
         paymentMethod: mapPaymentMethodFromDb(s.payment_method),
         status: s.status,
+        returnedAmount: returnsBySale.get(s.id)?.amount || 0,
+        returnCodes: returnsBySale.get(s.id)?.codes || [],
+        electronicNumber: invoiceBySale.get(s.id),
       }
     })
   }

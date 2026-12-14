@@ -222,7 +222,7 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
                 Devolución de venta
               </h2>
               <p className="text-xs text-slate-500 truncate">
-                {sale ? `${sale.saleNumber} · ${formatDate(sale.createdAt)} · ${sale.customerName}` : 'Busca la venta por su número'}
+                {sale ? `${sale.saleNumber} · ${formatDate(sale.createdAt)} · ${sale.customerName}` : 'Busca la venta por el número de factura o de venta'}
               </p>
             </div>
           </div>
@@ -265,7 +265,7 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
             // Buscar venta
             <div className="space-y-2">
               <label htmlFor="pos-return-search" className="text-xs font-bold text-slate-700">
-                Número de la venta
+                Número de la factura (FB…) o de la venta (VTA-…)
               </label>
               <div className="flex items-center gap-2 h-11 px-3 rounded-lg border-2 border-slate-300 bg-slate-50">
                 <Search className="w-4 h-4 text-slate-500" />
@@ -274,7 +274,7 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
                   autoFocus
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Ej. VTA-2026-000002 o 000002"
+                  placeholder="N.º de factura (FB449) o de venta (VTA-2026-000451)"
                   className="flex-1 bg-transparent outline-none text-sm font-semibold text-slate-900"
                 />
               </div>

@@ -141,7 +141,6 @@ export function CustomerReceiptSheet({ data }: Props) {
                   <span>
                     {p.methodLabel}
                     {p.bankName && ` · ${p.bankName}`}
-                    {p.accountLast4 && ` ****${p.accountLast4}`}
                     {p.reference && ` · Ref. ${p.reference}`}
                   </span>
                   <span className="cr-num">{money(p.amount)}</span>

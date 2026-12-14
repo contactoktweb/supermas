@@ -95,7 +95,7 @@ export const POSThermalTicket = forwardRef<HTMLDivElement, POSThermalTicketProps
 
       {data.payments.map((p, idx) => (
         <div key={`${p.methodLabel}-${idx}`} className="tk-row">
-          <span>{p.methodLabel}{p.accountLast4 ? ` *${p.accountLast4}` : ''}</span>
+          <span>{p.methodLabel}</span>
           <span>{money(p.amount)}</span>
         </div>
       ))}

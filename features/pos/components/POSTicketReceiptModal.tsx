@@ -78,6 +78,9 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
               : res.dianStatus === 'REJECTED'
                 ? `La DIAN rechazó la factura: ${res.message || 'revise el detalle en Facturación.'}`
                 : res.message || 'La factura aún no está aceptada por la DIAN.'
+          // Qué falta exactamente (p. ej. producto sin clasificar en Tributación), para corregirlo.
+          const reasons = (res.dianErrors || []).filter(Boolean).slice(0, 4)
+          if (reasons.length > 0) invoicePending = `${invoicePending} ${reasons.join(' · ')}`
         }
       } catch (e: unknown) {
         invoiceError = e instanceof Error ? e.message : 'No se pudo emitir la factura electrónica.'

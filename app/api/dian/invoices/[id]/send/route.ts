@@ -1,6 +1,6 @@
 /**
  * POST /api/dian/invoices/:id/send — Genera/firma/transmite (o reintenta) una factura ya numerada.
- * Sirve para facturas y notas. Permiso: invoices.create (facturas), invoices.cancel (notas) o dian.manage.
+ * Sirve para facturas y notas. Permiso: invoices.create (facturas), invoices.cancel (notas), dian.manage o dian.resend.
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { requireServerUser, requireAnyPermission } from '@/lib/auth/server-auth'
@@ -19,7 +19,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     await assertInvoiceVisible(user, id)
     const { data: doc } = await user.userClient.from('electronic_invoices').select('document_type').eq('id', id).maybeSingle()
     const isNote = doc?.document_type === 'CREDIT_NOTE' || doc?.document_type === 'DEBIT_NOTE'
-    await requireAnyPermission(user, isNote ? ['invoices.cancel', 'dian.manage'] : ['invoices.create', 'dian.manage'])
+    // dian.resend (migración 109): los cajeros pueden reintentar el envío de un documento ya numerado.
+    await requireAnyPermission(user, isNote ? ['invoices.cancel', 'dian.manage', 'dian.resend'] : ['invoices.create', 'dian.manage', 'dian.resend'])
     const result = await new DianOrchestratorService().process({ userId: user.userId, companyId: user.companyId }, id)
     scheduleCustomerDelivery(user, result)
     return NextResponse.json({ success: true, data: result })

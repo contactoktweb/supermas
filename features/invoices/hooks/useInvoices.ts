@@ -28,7 +28,7 @@ export function useInvoices() {
     if (has('invoices.create')) permissions.push('invoice.create')
     // Notas crédito/débito: permiso invoices.cancel ("Emitir notas crédito y cancelaciones DIAN")
     if (has('invoices.cancel')) permissions.push('invoice.credit_note')
-    if (has('invoices.create') || has('dian.manage')) permissions.push('invoice.send_dian')
+    if (has('invoices.create') || has('dian.manage') || has('dian.resend')) permissions.push('invoice.send_dian')
     if (has('invoices.cancel')) permissions.push('invoice.cancel')
     return {
       userId: authUser?.id || '',

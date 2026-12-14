@@ -143,6 +143,25 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
         code.length === 6 &&
         (!hasCard || cardReference.length >= 4))
 
+  // Qué falta para poder devolver (el botón deshabilitado sin explicación confundía).
+  const missingStep = submitting || result
+    ? null
+    : !cashSessionId
+      ? 'Abre tu caja para hacer devoluciones.'
+      : resume
+        ? hasCard && cardReference.length < 4 ? 'Escribe el número de la anulación del datáfono.' : null
+        : !sale || isCreditSale
+          ? null
+          : selectedItems.length === 0
+            ? 'Escribe cuántas unidades devuelve (columna "Devolver").'
+            : finalReason.length < 5
+              ? 'Escribe el motivo de la devolución.'
+              : hasCard && cardReference.length < 4
+                ? 'Escribe el número de la anulación del datáfono.'
+                : code.length !== 6
+                  ? 'Escribe el código de 6 dígitos del encargado.'
+                  : null
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!sale || !cashSessionId || !canSubmit) return
@@ -299,13 +318,37 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
               )}
 
               {/* Productos */}
-              <div className="rounded-xl border border-slate-200 overflow-hidden">
-                <table className="w-full text-sm">
+              {/* La columna "Devolver" siempre a la vista: con nombres largos la tabla se cortaba y no se veía. */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">¿Cuántas unidades devuelve?</span>
+                {!resume && (
+                  <button
+                    type="button"
+                    className="outline-button compact"
+                    disabled={submitting}
+                    onClick={() =>
+                      setQuantities(
+                        Object.fromEntries(sale.lines.map((l) => [l.productId, Math.max(0, l.soldQuantity - l.returnedQuantity)]))
+                      )
+                    }
+                  >
+                    Devolver todo
+                  </button>
+                )}
+              </div>
+              <div className="rounded-xl border border-slate-200 overflow-x-auto">
+                <table className="w-full text-sm" style={{ tableLayout: 'fixed', minWidth: 420 }}>
+                  <colgroup>
+                    <col />
+                    <col style={{ width: 70 }} />
+                    <col style={{ width: 78 }} />
+                    <col style={{ width: 104 }} />
+                  </colgroup>
                   <thead className="bg-slate-50 text-xs text-slate-600">
                     <tr>
                       <th className="text-left px-3 py-2">Producto</th>
-                      <th className="text-right px-3 py-2">Vendidas</th>
-                      <th className="text-right px-3 py-2">Ya devueltas</th>
+                      <th className="text-right px-2 py-2">Vendidas</th>
+                      <th className="text-right px-2 py-2">Devueltas</th>
                       <th className="text-right px-3 py-2">Devolver</th>
                     </tr>
                   </thead>
@@ -316,13 +359,13 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
                       return (
                         <tr key={l.productId} className="border-t border-slate-100">
                           <td className="px-3 py-2">
-                            <strong className="block text-slate-900">{l.name}</strong>
+                            <strong className="block text-slate-900" style={{ wordBreak: 'break-word' }}>{l.name}</strong>
                             <small className="text-slate-500">
                               {l.sku} · {formatCOP(l.unitTotal)} c/u
                             </small>
                           </td>
-                          <td className="px-3 py-2 text-right">{l.soldQuantity}</td>
-                          <td className="px-3 py-2 text-right">{l.returnedQuantity}</td>
+                          <td className="px-2 py-2 text-right">{l.soldQuantity}</td>
+                          <td className="px-2 py-2 text-right">{l.returnedQuantity}</td>
                           <td className="px-3 py-2 text-right">
                             <input
                               type="number"
@@ -337,7 +380,7 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
                               }}
                               placeholder={max <= 0 ? '—' : '0'}
                               aria-label={`Unidades a devolver de ${l.name}`}
-                              className="w-20 h-8 text-right px-2 rounded-md border border-slate-300 font-bold"
+                              className="w-20 h-9 text-right px-2 rounded-md border-2 border-slate-300 font-bold"
                             />
                           </td>
                         </tr>
@@ -452,6 +495,9 @@ export function POSReturnModal({ isOpen, saleId, cashSessionId, onClose, onCompl
           )}
         </div>
 
+        {missingStep && (
+          <p className="px-5 pt-2 text-xs font-semibold text-amber-700 text-right">{missingStep}</p>
+        )}
         {/* Pie */}
         <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-slate-200 bg-white">
           {currentSaleId && !saleId && !result && !resume ? (

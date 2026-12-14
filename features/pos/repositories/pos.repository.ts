@@ -526,12 +526,13 @@ export class POSRepository {
    */
   async getDailySalesForUser(
     cashierName: string,
-    locationId: string
+    locationId: string,
+    scope: { cashSessionId?: string | null; userId?: string | null } = {}
   ): Promise<POSDailySaleSummary[]> {
     const today = new Date()
     const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0).toISOString()
 
-    const { data: sales, error } = await supabaseClient
+    let salesQuery = supabaseClient
       .from('sales')
       .select(`
         id,
@@ -545,8 +546,17 @@ export class POSRepository {
         sale_items ( id )
       `)
       .eq('location_id', locationId)
-      .gte('created_at', todayStart)
       .order('created_at', { ascending: false })
+
+    // Solo las ventas de la caja abierta (su turno). Sin caja: las del día hechas por este usuario.
+    if (scope.cashSessionId) {
+      salesQuery = salesQuery.eq('cash_session_id', scope.cashSessionId)
+    } else {
+      salesQuery = salesQuery.gte('created_at', todayStart)
+      if (scope.userId) salesQuery = salesQuery.eq('seller_user_id', scope.userId)
+    }
+
+    const { data: sales, error } = await salesQuery
 
     if (error || !sales) {
       return []

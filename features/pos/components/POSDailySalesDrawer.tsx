@@ -121,7 +121,7 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
           <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
             <div className="bg-gradient-to-br from-slate-900 to-slate-800 p-4 rounded-2xl text-white shadow-md">
               <span className="text-xs font-bold uppercase tracking-wider text-blue-400">
-                Total Recaudado Hoy
+                Total del turno
               </span>
               <div className="text-2xl font-black text-white mt-0.5">
                 ${totalRevenue.toLocaleString('es-CO')}

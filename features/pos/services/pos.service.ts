@@ -496,10 +496,11 @@ export class POSService {
   async getDailySales(
     cashierName: string,
     locationId: string,
-    user: POSUserContext = DEFAULT_POS_USER
+    user: POSUserContext = DEFAULT_POS_USER,
+    scope: { cashSessionId?: string | null; userId?: string | null } = {}
   ): Promise<POSDailySaleSummary[]> {
     this.checkPermission(user, 'pos.view_history')
-    return this.repo.getDailySalesForUser(cashierName, locationId)
+    return this.repo.getDailySalesForUser(cashierName, locationId, scope)
   }
 }
 

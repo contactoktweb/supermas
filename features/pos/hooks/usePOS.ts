@@ -702,7 +702,8 @@ export function usePOS() {
       const data = await posService.getDailySales(
         userContext.userName,
         userContext.locationId,
-        userContext
+        userContext,
+        { cashSessionId: cashSession?.id ?? null, userId: userContext.userId }
       )
       if (isMountedRef.current) {
         setDailySales(data)
@@ -714,7 +715,7 @@ export function usePOS() {
         setDailySalesLoading(false)
       }
     }
-  }, [userContext])
+  }, [userContext, cashSession?.id])
 
   // Un administrador sin turno propio puede trabajar en la caja abierta de un cajero (elige cuál).
   const [availableCashSessions, setAvailableCashSessions] = useState<POSOpenCashSession[]>([])

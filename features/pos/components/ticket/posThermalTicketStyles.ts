@@ -9,25 +9,27 @@ export const THERMAL_PAPER_WIDTH_MM = 80
 export const posThermalTicketStyles = `
   .tk { width: ${THERMAL_TICKET_WIDTH_MM}mm; max-width: 100%; margin: 0 auto; background: #fff; color: #000;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.35; }
-  .tk * { box-sizing: border-box; }
+  /* Letra delgada en toda la tirilla: en la térmica la negrita se empasta y se lee peor. */
+  .tk, .tk * { box-sizing: border-box; font-weight: 400 !important; }
   .tk p { margin: 0; }
   .tk-center { text-align: center; }
   .tk-logo { display: block; width: 46mm; max-width: 80%; height: auto; margin: 0 auto 4px; }
-  .tk-issuer-name { font-size: 12.5px; font-weight: 800; }
+  .tk-issuer-name { font-size: 12.5px; font-weight: 400; }
   .tk-sep { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
-  .tk-doc-title { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; }
+  .tk-doc-title { margin: 0; font-size: 12px; font-weight: 400; letter-spacing: .3px; text-transform: uppercase; }
   .tk-row { display: flex; justify-content: space-between; gap: 8px; }
   .tk-row > :last-child { text-align: right; }
-  .tk-strong { font-weight: 800; }
+  .tk-strong { font-weight: 400; }
   .tk-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  .tk-item-name { font-weight: 700; word-break: break-word; }
+  .tk-item-name { font-weight: 400; word-break: break-word; }
   .tk-muted { color: #222; font-size: 10px; }
-  .tk-total { font-size: 14px; font-weight: 900; }
+  .tk-total { font-size: 14px; font-weight: 400; }
   .tk-fiscal { font-size: 9.5px; word-break: break-word; display: flex; flex-direction: column; gap: 3px; }
   .tk-cufe { font-size: 8.5px; word-break: break-all; }
-  .tk-qr { width: 34mm; height: 34mm; margin: 4px auto 0; }
-  .tk-qr svg { width: 100%; height: 100%; display: block; }
-  .tk-thanks { font-weight: 800; font-size: 11.5px; }
+  /* QR grande y nítido: con 34 mm cada cuadrito quedaba de ~3 puntos de la impresora y el lector no lo leía. */
+  .tk-qr { width: 52mm; height: 52mm; max-width: 100%; margin: 6px auto 2px; }
+  .tk-qr svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; image-rendering: pixelated; }
+  .tk-thanks { font-weight: 400; font-size: 11.5px; }
 `
 
 /**

@@ -25,7 +25,7 @@ export const POSThermalTicket = forwardRef<HTMLDivElement, POSThermalTicketProps
   ref
 ) {
   const { issuer, customer, fiscal } = data
-  const qr = useMemo(() => (fiscal?.qrData ? qrSvg(fiscal.qrData, { ecc: 'M' }) : null), [fiscal?.qrData])
+  const qr = useMemo(() => (fiscal?.qrData ? qrSvg(fiscal.qrData, { ecc: 'L', border: 4 }) : null), [fiscal?.qrData])
   const issuerLocation = [issuer.address, issuer.city].filter(Boolean).join(', ')
   const customerDoc = customer.documentNumber
     ? `${displayLabel(ID_DOCUMENT_LABELS, customer.documentType || '')} ${customer.documentNumber}`.trim()

@@ -94,10 +94,14 @@ export const POSThermalTicket = forwardRef<HTMLDivElement, POSThermalTicketProps
       <hr className="tk-sep" />
 
       {data.payments.map((p, idx) => (
-        <div key={`${p.methodLabel}-${idx}`} className="tk-row">
-          <span>{p.methodLabel}</span>
-          <span>{money(p.amount)}</span>
-        </div>
+        <React.Fragment key={`${p.methodLabel}-${idx}`}>
+          <div className="tk-row">
+            <span>{p.methodLabel}</span>
+            <span>{money(p.amount)}</span>
+          </div>
+          {/* Referencia del pago (p. ej. "Redeban aprob. 123456" del voucher del datáfono) */}
+          {p.reference && <p className="tk-muted">Ref. {p.reference}</p>}
+        </React.Fragment>
       ))}
       {data.creditDueDate && <div className="tk-row tk-strong"><span>Crédito: vence el</span><span>{data.creditDueDate}</span></div>}
       {data.cashReceived !== undefined && <div className="tk-row"><span>Efectivo recibido</span><span>{money(data.cashReceived)}</span></div>}

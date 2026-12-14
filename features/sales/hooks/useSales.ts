@@ -13,6 +13,7 @@ import {
   CreateRemissionFromSaleDTO,
   SaleReturnDTO,
 } from '../types'
+import { bogotaTodayDate } from '@/lib/date-range'
 
 export function useSales(initialFilters: SaleFilterParams = {}) {
   const [items, setItems] = useState<Sale[]>([])
@@ -25,6 +26,9 @@ export function useSales(initialFilters: SaleFilterParams = {}) {
     status: 'ALL',
     paymentMethod: 'ALL',
     documentType: 'ALL',
+    // Por defecto se ven las ventas del día (hora Colombia), no toda la historia.
+    startDate: bogotaTodayDate(),
+    endDate: bogotaTodayDate(),
     ...initialFilters,
   })
   const [total, setTotal] = useState(0)
@@ -106,6 +110,8 @@ export function useSales(initialFilters: SaleFilterParams = {}) {
       status: 'ALL',
       paymentMethod: 'ALL',
       documentType: 'ALL',
+      startDate: bogotaTodayDate(),
+      endDate: bogotaTodayDate(),
     })
   }
 

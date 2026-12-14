@@ -15,3 +15,13 @@ export function bogotaDayEndIso(date: string): string {
   if (date.includes('T')) return date
   return new Date(`${date}T23:59:59.999${BOGOTA_OFFSET}`).toISOString()
 }
+
+/** Fecha de hoy en Colombia como "YYYY-MM-DD" (para filtros por defecto del día). */
+export function bogotaTodayDate(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}

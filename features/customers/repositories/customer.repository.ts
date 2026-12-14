@@ -475,6 +475,9 @@ export class CustomerRepository {
 
     if (error || !data) {
       console.error('Error insertando cliente en public.customers:', error)
+      if (error?.code === '42501' || /row-level security/i.test(error?.message || '')) {
+        throw new Error('Tu usuario no tiene permiso para registrar clientes. Pide al administrador que le dé el permiso "Agregar y editar clientes" a tu rol.')
+      }
       throw new Error(`Error registrando cliente: ${error?.message || 'Error desconocido'}`)
     }
 

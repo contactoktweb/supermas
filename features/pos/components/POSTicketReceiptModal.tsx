@@ -89,9 +89,12 @@ export const POSTicketReceiptModal: React.FC<POSTicketReceiptModalProps> = ({
       setState({ status: 'loading' })
       const data = await customerReceiptService.getBySaleId(saleId, { cashReceived })
       if (!alive) return
-      if (!shouldEmit && data) {
-        if (!data.fiscal) invoicePending = 'Esta venta no tiene factura electrónica.'
-        else if (!data.fiscal.isAccepted) invoicePending = 'La factura electrónica aún no está aceptada por la DIAN.'
+      if (!shouldEmit && data && (!data.fiscal || !data.fiscal.isAccepted)) {
+        // Al reimprimir una venta cuya factura quedó sin aceptar (la DIAN no respondió a tiempo),
+        // se reintenta sola una vez: conserva el mismo número y CUFE.
+        if (!alive) return
+        setAttempt(1)
+        return
       }
       setState(
         data

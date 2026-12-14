@@ -73,7 +73,7 @@ export const POSThermalTicket = forwardRef<HTMLDivElement, POSThermalTicketProps
               </span>
               <span className="tk-strong">{money(line.total)}</span>
             </div>
-            {line.discountAmount > 0 && <p className="tk-muted">Descuento -{money(line.discountAmount)}</p>}
+            {Math.round(line.discountAmount) >= 1 && <p className="tk-muted">Descuento -{money(line.discountAmount)}</p>}
           </li>
         ))}
       </ul>
@@ -82,7 +82,7 @@ export const POSThermalTicket = forwardRef<HTMLDivElement, POSThermalTicketProps
       <hr className="tk-sep" />
 
       <div className="tk-row"><span>Subtotal</span><span>{money(data.grossSubtotal)}</span></div>
-      {data.discountTotal > 0 && <div className="tk-row"><span>Descuentos</span><span>-{money(data.discountTotal)}</span></div>}
+      {Math.round(data.discountTotal) >= 1 && <div className="tk-row"><span>Descuentos</span><span>-{money(data.discountTotal)}</span></div>}
       {data.taxes.map((t) => (
         <div key={t.key} className="tk-row">
           <span>{t.label} (base {money(t.taxableBase)})</span>

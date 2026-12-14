@@ -113,7 +113,7 @@ export function CustomerReceiptSheet({ data }: Props) {
                 <td className="cr-num">{qty(line.quantity)}</td>
                 <td>
                   {line.description}
-                  {line.discountAmount > 0 && (
+                  {Math.round(line.discountAmount) >= 1 && (
                     <span className="cr-line-note">
                       Descuento{line.discountPercent > 0 ? ` ${qty(line.discountPercent)}%` : ''}: -{money(line.discountAmount)}
                     </span>
@@ -161,7 +161,7 @@ export function CustomerReceiptSheet({ data }: Props) {
         <table className="cr-totals" aria-label="Totales">
           <tbody>
             <tr><th scope="row">Subtotal</th><td className="cr-num">{money(data.grossSubtotal)}</td></tr>
-            {data.discountTotal > 0 && (
+            {Math.round(data.discountTotal) >= 1 && (
               <tr><th scope="row">Descuentos</th><td className="cr-num">-{money(data.discountTotal)}</td></tr>
             )}
             <tr><th scope="row">Base</th><td className="cr-num">{money(data.netSubtotal)}</td></tr>

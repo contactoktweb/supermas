@@ -1,22 +1,8 @@
 'use client'
 
-import React from 'react'
+import React, { useState } from 'react'
 import { POSDailySaleSummary } from '../types'
-import {
-  X,
-  History,
-  Banknote,
-  CreditCard,
-  QrCode,
-  Layers,
-  CheckCircle2,
-  RefreshCw,
-  ShoppingBag,
-  Clock,
-  User,
-  Undo2,
-  Printer,
-} from 'lucide-react'
+import { X, Banknote, CreditCard, QrCode, Layers, RefreshCw, ShoppingBag, Undo2, Printer, Receipt, Wallet } from 'lucide-react'
 import { displayLabel, PAYMENT_METHOD_LABELS } from '@/lib/labels/display-labels'
 
 interface POSDailySalesDrawerProps {
@@ -29,10 +15,22 @@ interface POSDailySalesDrawerProps {
   onRefresh: () => void
   /** Abre la devolución de una venta (código del encargado) */
   onReturnSale?: (saleId: string) => void
-  /** Abre la devolución buscando cualquier venta del POS por número */
+  /** Abre la devolución buscando cualquier venta del POS por número de factura o de venta */
   onSearchReturn?: () => void
   /** Reimprime la tirilla de una venta (con su factura electrónica si la tiene) */
   onReprintSale?: (sale: POSDailySaleSummary) => void
+}
+
+type Filter = 'ALL' | 'RETURNS'
+
+const money = (v: number) => `$${Math.round(v).toLocaleString('es-CO')}`
+
+const METHOD_STYLE: Record<string, { icon: React.ElementType; className: string }> = {
+  EFECTIVO: { icon: Banknote, className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  TARJETA: { icon: CreditCard, className: 'bg-blue-50 text-blue-700 border-blue-200' },
+  TRANSFERENCIA: { icon: QrCode, className: 'bg-purple-50 text-purple-700 border-purple-200' },
+  MIXTO: { icon: Layers, className: 'bg-amber-50 text-amber-700 border-amber-200' },
+  CREDITO: { icon: Wallet, className: 'bg-slate-100 text-slate-700 border-slate-200' },
 }
 
 export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
@@ -47,245 +45,230 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
   onSearchReturn,
   onReprintSale,
 }) => {
+  const [filter, setFilter] = useState<Filter>('ALL')
   if (!isOpen) return null
 
-  // Calculate shift stats
-  const totalSalesCount = sales.length
-  // Totales netos: lo vendido menos lo devuelto de cada venta.
-  const net = (s: POSDailySaleSummary) => Math.max(0, s.totalAmount - (s.returnedAmount || 0))
-  const totalRevenue = sales.reduce((acc, s) => acc + net(s), 0)
-  const totalReturned = sales.reduce((acc, s) => acc + (s.returnedAmount || 0), 0)
+  // Totales: vendido, devuelto y neto (lo que debe quedar por esas ventas).
+  const returnedOf = (s: POSDailySaleSummary) => Math.min(s.totalAmount, s.returnedAmount || 0)
+  const netOf = (s: POSDailySaleSummary) => s.totalAmount - returnedOf(s)
+  const grossTotal = sales.reduce((a, s) => a + s.totalAmount, 0)
+  const returnedTotal = sales.reduce((a, s) => a + returnedOf(s), 0)
+  const netTotal = grossTotal - returnedTotal
+  const withReturns = sales.filter((s) => returnedOf(s) > 0)
+  const byMethod = (m: string) => sales.filter((s) => s.paymentMethod === m).reduce((a, s) => a + netOf(s), 0)
+  const methods = [
+    { key: 'EFECTIVO', label: 'Efectivo', value: byMethod('EFECTIVO') },
+    { key: 'TARJETA', label: 'Tarjeta', value: byMethod('TARJETA') },
+    { key: 'TRANSFERENCIA', label: 'Transferencia', value: byMethod('TRANSFERENCIA') },
+    { key: 'MIXTO', label: 'Mixto', value: byMethod('MIXTO') },
+  ].filter((m) => m.value > 0 || m.key !== 'MIXTO')
 
-  const cashTotal = sales
-    .filter((s) => s.paymentMethod === 'EFECTIVO')
-    .reduce((acc, s) => acc + net(s), 0)
-
-  const cardTotal = sales
-    .filter((s) => s.paymentMethod === 'TARJETA')
-    .reduce((acc, s) => acc + net(s), 0)
-
-  const transferTotal = sales
-    .filter((s) => s.paymentMethod === 'TRANSFERENCIA')
-    .reduce((acc, s) => acc + net(s), 0)
+  const list = filter === 'RETURNS' ? withReturns : sales
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-black/50 animate-in fade-in duration-200" onClick={onClose}>
       <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-300">
-          {/* Drawer Header */}
-          <div className="bg-slate-900 px-6 py-4 text-white flex items-center justify-between border-b border-slate-800">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-600/30 flex items-center justify-center text-blue-400 border border-blue-500/30">
-                <History className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-white tracking-tight">
-                  Mis Ventas del Turno
-                </h2>
-                <p className="text-xs text-slate-400 flex items-center gap-2">
-                  <span>{cashierName}</span>
-                  <span>·</span>
-                  <span className="text-emerald-400 font-semibold">{cashRegisterNumber}</span>
-                </p>
-              </div>
+        <aside
+          className="w-screen max-w-md bg-slate-50 shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-300"
+          onClick={(e) => e.stopPropagation()}
+          aria-label="Ventas del turno"
+        >
+          {/* Encabezado */}
+          <header className="bg-white px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-slate-900">Ventas del turno</h2>
+              <p className="text-xs text-slate-500 truncate">
+                {cashierName} · <span className="font-semibold text-emerald-700">{cashRegisterNumber}</span>
+              </p>
             </div>
-
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               {onSearchReturn && (
                 <button
+                  type="button"
                   onClick={onSearchReturn}
-                  className="px-2.5 py-1.5 text-xs font-bold text-white rounded-xl bg-red-600/80 hover:bg-red-600 transition-colors flex items-center gap-1"
-                  title="Devolución de cualquier venta del POS (buscar por número)"
+                  style={{ fontSize: 12 }}
+                  className="h-9 px-3 text-xs font-bold rounded-lg border border-red-200 text-red-700 bg-red-50 hover:bg-red-100 flex items-center gap-1.5"
+                  title="Devolución de cualquier venta (buscar por número de factura o de venta)"
                 >
-                  <Undo2 className="w-3.5 h-3.5" />
+                  <Undo2 className="w-4 h-4" />
                   Devolución
                 </button>
               )}
               <button
+                type="button"
                 onClick={onRefresh}
                 disabled={loading}
-                className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors disabled:opacity-50"
-                title="Actualizar ventas"
-                aria-label="Actualizar ventas"
+                className="w-9 h-9 grid place-items-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 disabled:opacity-50"
+                aria-label="Actualizar"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
               <button
+                type="button"
                 onClick={onClose}
-                className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors"
-                aria-label="Cerrar drawer"
+                className="w-9 h-9 grid place-items-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
+                aria-label="Cerrar"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-          </div>
+          </header>
 
-          {/* Shift Summary Metrics */}
-          <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
-            <div className="bg-gradient-to-br from-slate-900 to-slate-800 p-4 rounded-2xl text-white shadow-md">
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-400">
-                Total del turno
-              </span>
-              <div className="text-2xl font-black text-white mt-0.5">
-                ${totalRevenue.toLocaleString('es-CO')}
+          {/* Resumen */}
+          <section className="p-4 space-y-3 border-b border-slate-200 bg-white">
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl border border-slate-200 p-3">
+                <p className="text-[11px] font-semibold text-slate-500">Ventas ({sales.length})</p>
+                <p className="text-base font-black text-slate-900">{money(grossTotal)}</p>
               </div>
-              <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
-                <span>
-                  {totalSalesCount} {totalSalesCount === 1 ? 'ticket emitido' : 'tickets emitidos'}
-                  {totalReturned > 0 ? ` · devoluciones -$${totalReturned.toLocaleString('es-CO')}` : ''}
-                </span>
-                <span className="text-emerald-400 font-semibold">Caja Abierta</span>
+              <div className={`rounded-xl border p-3 ${returnedTotal > 0 ? 'border-red-200 bg-red-50' : 'border-slate-200'}`}>
+                <p className="text-[11px] font-semibold text-slate-500">Devoluciones ({withReturns.length})</p>
+                <p className={`text-base font-black ${returnedTotal > 0 ? 'text-red-700' : 'text-slate-400'}`}>
+                  {returnedTotal > 0 ? `-${money(returnedTotal)}` : '$0'}
+                </p>
               </div>
-            </div>
-
-            {/* Payment Method Breakdown */}
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex items-center gap-1 text-slate-500 font-semibold mb-1">
-                  <Banknote className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Efectivo</span>
-                </div>
-                <div className="font-bold text-slate-900">
-                  ${cashTotal.toLocaleString('es-CO')}
-                </div>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex items-center gap-1 text-slate-500 font-semibold mb-1">
-                  <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Tarjeta</span>
-                </div>
-                <div className="font-bold text-slate-900">
-                  ${cardTotal.toLocaleString('es-CO')}
-                </div>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex items-center gap-1 text-slate-500 font-semibold mb-1">
-                  <QrCode className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Transf.</span>
-                </div>
-                <div className="font-bold text-slate-900">
-                  ${transferTotal.toLocaleString('es-CO')}
-                </div>
+              <div className="rounded-xl bg-slate-900 p-3 text-white">
+                <p className="text-[11px] font-semibold text-slate-300">Neto del turno</p>
+                <p className="text-base font-black">{money(netTotal)}</p>
               </div>
             </div>
+            <div className="flex flex-wrap gap-1.5">
+              {methods.map((m) => {
+                const st = METHOD_STYLE[m.key]
+                const Icon = st.icon
+                return (
+                  <span key={m.key} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${st.className}`}>
+                    <Icon className="w-3.5 h-3.5" />
+                    {m.label}
+                    <strong className="font-black">{money(m.value)}</strong>
+                  </span>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* Filtro */}
+          <div className="px-4 pt-3">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70" role="tablist" aria-label="Filtrar ventas">
+              {([
+                ['ALL', `Todas (${sales.length})`],
+                ['RETURNS', `Con devolución (${withReturns.length})`],
+              ] as [Filter, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === key}
+                  onClick={() => setFilter(key)}
+                  style={{ fontSize: 12 }}
+                  className={`h-8 rounded-lg text-xs font-bold transition-colors ${
+                    filter === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Sales List */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">
-              Historial de Transacciones ({sales.length})
-            </h3>
-
-            {sales.length === 0 ? (
-              <div className="text-center py-16">
-                <ShoppingBag className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-                <p className="text-slate-600 font-semibold text-sm">No has realizado ventas en este turno</p>
-                <p className="text-slate-400 text-xs mt-1">Las ventas completadas aparecerán aquí</p>
+          {/* Lista */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-2">
+            {loading && sales.length === 0 ? (
+              <p className="text-center text-sm text-slate-500 py-10">Cargando ventas…</p>
+            ) : list.length === 0 ? (
+              <div className="text-center py-14">
+                <ShoppingBag className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                <p className="text-slate-600 font-semibold text-sm">
+                  {filter === 'RETURNS' ? 'No hay devoluciones en este turno' : 'Aún no hay ventas en este turno'}
+                </p>
               </div>
             ) : (
-              sales.map((sale) => {
-                let MethodIcon = Banknote
-                let methodColor = 'bg-emerald-50 text-emerald-700 border-emerald-200'
-
-                if (sale.paymentMethod === 'TARJETA') {
-                  MethodIcon = CreditCard
-                  methodColor = 'bg-blue-50 text-blue-700 border-blue-200'
-                } else if (sale.paymentMethod === 'TRANSFERENCIA') {
-                  MethodIcon = QrCode
-                  methodColor = 'bg-purple-50 text-purple-700 border-purple-200'
-                } else if (sale.paymentMethod === 'MIXTO' || (sale.paymentMethod as any) === 'OTRO') {
-                  MethodIcon = Layers
-                  methodColor = 'bg-amber-50 text-amber-700 border-amber-200'
-                }
-
+              list.map((sale) => {
+                const st = METHOD_STYLE[sale.paymentMethod] || METHOD_STYLE.EFECTIVO
+                const Icon = st.icon
+                const returned = returnedOf(sale)
+                const fullyReturned = returned > 0 && returned >= sale.totalAmount
                 return (
-                  <div
+                  <article
                     key={sale.saleId || sale.id || sale.saleNumber}
-                    className="p-3.5 bg-white rounded-xl border border-slate-200 hover:border-slate-300 shadow-sm transition-all space-y-2"
+                    className={`rounded-xl border bg-white p-3 ${returned > 0 ? 'border-red-200' : 'border-slate-200'}`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-xs text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md">
-                          {sale.saleNumber}
-                        </span>
-                        <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {sale.time}
-                        </span>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                          <Receipt className="w-3.5 h-3.5 text-slate-400" />
+                          {sale.electronicNumber || sale.saleNumber}
+                          <span className="text-xs font-medium text-slate-400">· {sale.time}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {sale.electronicNumber ? `${sale.saleNumber} · ` : ''}
+                          {sale.customerName}
+                        </p>
                       </div>
-                      <span className="font-black text-sm text-slate-900">
-                        ${sale.totalAmount.toLocaleString('es-CO')}
-                      </span>
+                      <div className="text-right shrink-0">
+                        {returned > 0 ? (
+                          <>
+                            <p className="text-[11px] text-slate-400 line-through">{money(sale.totalAmount)}</p>
+                            <p className="text-sm font-black text-slate-900">{money(netOf(sale))}</p>
+                          </>
+                        ) : (
+                          <p className="text-sm font-black text-slate-900">{money(sale.totalAmount)}</p>
+                        )}
+                      </div>
                     </div>
-                    {sale.electronicNumber && (
-                      <p className="text-[11px] text-slate-500">Factura electrónica {sale.electronicNumber}</p>
-                    )}
-                    {(sale.returnedAmount || 0) > 0 && (
-                      <div className="flex items-center justify-between gap-2 rounded-lg bg-red-50 border border-red-200 px-2 py-1 text-[11px] text-red-800">
-                        <span className="flex items-center gap-1 font-bold">
-                          <Undo2 className="w-3 h-3" />
-                          {(sale.returnedAmount || 0) >= sale.totalAmount ? 'Devuelta completa' : 'Devolución parcial'}
-                          {sale.returnCodes && sale.returnCodes.length > 0 ? ` · ${sale.returnCodes.join(', ')}` : ''}
-                        </span>
-                        <span className="font-black">-${(sale.returnedAmount || 0).toLocaleString('es-CO')}</span>
-                      </div>
-                    )}
 
-                    <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
-                      <span className="text-slate-600 flex items-center gap-1 truncate max-w-[180px]">
-                        <User className="w-3 h-3 text-slate-400" />
-                        {sale.customerName}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${methodColor}`}>
-                          <MethodIcon className="w-3 h-3" />
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold ${st.className}`}>
+                          <Icon className="w-3 h-3" />
                           {displayLabel(PAYMENT_METHOD_LABELS, sale.paymentMethod)}
                         </span>
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" title="Completada" />
-                      </div>
-                    </div>
-                    {(onReturnSale || onReprintSale) && sale.saleId && (
-                      <div className="flex justify-end gap-3">
-                        {onReprintSale && (
-                          <button
-                            type="button"
-                            onClick={() => onReprintSale(sale)}
-                            className="text-[11px] font-bold text-slate-700 hover:text-slate-900 flex items-center gap-1"
+                        {returned > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-red-200 bg-red-50 text-red-700 text-[11px] font-bold"
+                            title={sale.returnCodes?.join(', ')}
                           >
-                            <Printer className="w-3 h-3" />
-                            Reimprimir
-                          </button>
-                        )}
-                        {onReturnSale && (sale.returnedAmount || 0) < sale.totalAmount && (
-                        <button
-                          type="button"
-                          onClick={() => onReturnSale(sale.saleId)}
-                          className="text-[11px] font-bold text-red-700 hover:text-red-800 flex items-center gap-1"
-                        >
-                          <Undo2 className="w-3 h-3" />
-                          Devolución
-                        </button>
+                            <Undo2 className="w-3 h-3" />
+                            {fullyReturned ? 'Devuelta' : 'Dev. parcial'} -{money(returned)}
+                          </span>
                         )}
                       </div>
+                      {sale.saleId && (onReprintSale || onReturnSale) && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onReprintSale && (
+                            <button
+                              type="button"
+                              onClick={() => onReprintSale(sale)}
+                              className="h-7 px-2 rounded-md text-[11px] font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-1"
+                              style={{ fontSize: 12 }}
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              Reimprimir
+                            </button>
+                          )}
+                          {onReturnSale && !fullyReturned && (
+                            <button
+                              type="button"
+                              onClick={() => onReturnSale(sale.saleId)}
+                              className="h-7 px-2 rounded-md text-[11px] font-bold text-red-700 hover:bg-red-50 flex items-center gap-1"
+                              style={{ fontSize: 12 }}
+                            >
+                              <Undo2 className="w-3.5 h-3.5" />
+                              Devolver
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {returned > 0 && sale.returnCodes && sale.returnCodes.length > 0 && (
+                      <p className="mt-1.5 text-[11px] text-red-700/80">{sale.returnCodes.join(' · ')}</p>
                     )}
-                  </div>
+                  </article>
                 )
               })
             )}
           </div>
-
-          {/* Drawer Footer */}
-          <div className="p-4 bg-slate-50 border-t border-slate-200">
-            <button
-              onClick={onClose}
-              className="w-full py-2.5 px-4 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl transition-colors text-center"
-            >
-              Cerrar Panel
-            </button>
-          </div>
-        </div>
+        </aside>
       </div>
     </div>
   )

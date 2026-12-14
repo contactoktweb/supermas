@@ -187,7 +187,8 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                 const st = METHOD_STYLE[sale.paymentMethod] || METHOD_STYLE.EFECTIVO
                 const Icon = st.icon
                 const returned = returnedOf(sale)
-                const fullyReturned = returned > 0 && returned >= sale.totalAmount
+                // Tolerancia de $1 por redondeo de centavos.
+                const fullyReturned = returned > 0 && returned >= sale.totalAmount - 1
                 return (
                   <article
                     key={sale.saleId || sale.id || sale.saleNumber}
@@ -229,7 +230,7 @@ export const POSDailySalesDrawer: React.FC<POSDailySalesDrawerProps> = ({
                             title={sale.returnCodes?.join(', ')}
                           >
                             <Undo2 className="w-3 h-3" />
-                            {fullyReturned ? 'Devuelta' : 'Dev. parcial'} -{money(returned)}
+                            {fullyReturned ? 'Devolución' : 'Devolución parcial'} -{money(returned)}
                           </span>
                         )}
                       </div>

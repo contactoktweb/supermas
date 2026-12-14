@@ -567,10 +567,10 @@ export class POSRepository {
     const returnsBySale = new Map<string, { amount: number; codes: string[] }>()
     const invoiceBySale = new Map<string, string>()
     if (saleIds.length > 0) {
-      const [retRes, invRes] = await Promise.all([
+      const [retRes, invRes, itemsRes] = await Promise.all([
         supabaseClient
           .from('returns')
-          .select('source_document_id, code, total_amount, status')
+          .select('source_document_id, code, total_amount, status, return_items ( product_id, quantity )')
           .eq('source_document_type', 'SALE')
           .neq('status', 'CANCELLED')
           .in('source_document_id', saleIds),
@@ -579,10 +579,28 @@ export class POSRepository {
           .select('sale_id, prefix, number')
           .eq('document_type', 'INVOICE')
           .in('sale_id', saleIds),
+        supabaseClient.from('sale_items').select('sale_id, product_id, quantity, total').in('sale_id', saleIds),
       ])
+      // Valor devuelto CON IVA (lo que se le reintegra al cliente): unidades devueltas × precio con
+      // IVA de la venta. returns.total_amount es sin IVA y hacía ver como parcial una devolución total.
+      const unitTotal = new Map<string, number>()
+      const acc = new Map<string, { qty: number; total: number }>()
+      for (const it of (itemsRes.data as any[]) || []) {
+        const k = `${it.sale_id}|${it.product_id}`
+        const cur = acc.get(k) || { qty: 0, total: 0 }
+        cur.qty += Number(it.quantity || 0)
+        cur.total += Number(it.total || 0)
+        acc.set(k, cur)
+      }
+      for (const [k, v] of acc) unitTotal.set(k, v.qty > 0 ? v.total / v.qty : 0)
       for (const r of (retRes.data as any[]) || []) {
         const cur = returnsBySale.get(r.source_document_id) || { amount: 0, codes: [] }
-        cur.amount += Number(r.total_amount || 0)
+        const items = (r.return_items as any[]) || []
+        const withVat = items.reduce(
+          (sum, ri) => sum + Number(ri.quantity || 0) * (unitTotal.get(`${r.source_document_id}|${ri.product_id}`) || 0),
+          0
+        )
+        cur.amount += Math.round(items.length > 0 && withVat > 0 ? withVat : Number(r.total_amount || 0))
         if (r.code) cur.codes.push(r.code)
         returnsBySale.set(r.source_document_id, cur)
       }

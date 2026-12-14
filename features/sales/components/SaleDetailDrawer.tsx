@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { AppIcon, LightIconName } from '@/components/ui/Icon'
 import { SaleDetail, SaleStatus } from '../types'
 import { DocumentWithholdingSummary } from '@/features/withholdings/components/DocumentWithholdingSummary'
+import { supabaseClient } from '@/lib/supabase/client'
 import { displayLabel, PAYMENT_METHOD_LABELS, SALE_DOCUMENT_LABELS, REMISSION_STATUS_LABELS, MOVEMENT_TYPE_LABELS, ACTION_LABELS, SALE_STATUS_LABELS } from '@/lib/labels/display-labels'
 
 interface SaleDetailDrawerProps {
@@ -66,6 +67,29 @@ export function SaleDetailDrawer({
   onReprint,
 }: SaleDetailDrawerProps) {
   const [activeTab, setActiveTab] = useState<TabType>('summary')
+
+  // Referencias de los pagos (p. ej. número de aprobación del voucher del datáfono).
+  const saleIdForRefs = sale?.id ?? null
+  const [paymentRefs, setPaymentRefs] = useState<string[]>([])
+  useEffect(() => {
+    setPaymentRefs([])
+    if (!saleIdForRefs) return
+    let alive = true
+    supabaseClient
+      .from('sale_payments')
+      .select('reference')
+      .eq('sale_id', saleIdForRefs)
+      .then(({ data }) => {
+        if (!alive) return
+        const refs = ((data as { reference: string | null }[] | null) || [])
+          .map((p) => (p.reference || '').trim())
+          .filter(Boolean)
+        setPaymentRefs(Array.from(new Set(refs)))
+      })
+    return () => {
+      alive = false
+    }
+  }, [saleIdForRefs])
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
@@ -354,6 +378,12 @@ export function SaleDetailDrawer({
                         <span style={{ color: 'var(--muted)' }}>Método de Pago: </span>
                         <strong>{displayLabel(PAYMENT_METHOD_LABELS, sale.paymentMethod)}</strong>
                       </div>
+                      {paymentRefs.length > 0 && (
+                        <div>
+                          <span style={{ color: 'var(--muted)' }}>Referencia del pago: </span>
+                          <strong>{paymentRefs.join(' · ')}</strong>
+                        </div>
+                      )}
                       <div>
                         <span style={{ color: 'var(--muted)' }}>Documento Emitido: </span>
                         <span>{displayLabel(SALE_DOCUMENT_LABELS, sale.documentType)}</span>

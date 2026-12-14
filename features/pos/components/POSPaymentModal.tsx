@@ -124,6 +124,29 @@ export function POSPaymentModal({
     }
   }, [isOpen, isCash])
 
+  // Los botones de la ventana no se quedan con el foco: así Enter siempre cobra (si quedara en un
+  // botón como "$10k", Enter volvería a oprimir ese botón en vez de cobrar).
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault()
+  useEffect(() => {
+    if (!isOpen) return
+    const t = window.setTimeout(() => {
+      const target =
+        paymentMethod === 'EFECTIVO'
+          ? cashInputRef.current
+          : paymentMethod === 'TARJETA' || (paymentMethod === 'MIXTO' && mixedRestMethod === 'TARJETA')
+            ? (document.getElementById('pos-card-approval') as HTMLInputElement | null)
+            : null
+      if (target && document.activeElement !== target) {
+        target.focus()
+        target.select?.()
+      }
+      if (!target && document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') {
+        document.activeElement.blur()
+      }
+    }, 50)
+    return () => window.clearTimeout(t)
+  }, [isOpen, paymentMethod, mixedRestMethod])
+
   // Enter cobra de una (la tirilla se imprime sola si está activada la impresión automática).
   const canConfirmNow =
     !loading && !isInsufficient && totalAmount > 0 && !bankMissing && !mixedInvalid && !creditBlocked && !approvalMissing
@@ -210,6 +233,7 @@ export function POSPaymentModal({
                   key={method.id}
                   type="button"
                   role="radio"
+                  onMouseDown={keepFocus}
                   aria-checked={isSelected}
                   disabled={isUnavailable}
                   title={creditUnavailable ? creditStatus.reason : isUnavailable ? 'Requiere caja abierta en esta sede' : method.description}
@@ -260,11 +284,11 @@ export function POSPaymentModal({
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
-                <button type="button" onClick={() => setAmountPaid(totalAmount)} className="outline-button" style={{ height: 36, fontSize: 12, fontWeight: 700, justifyContent: 'center', color: 'var(--navy)' }}>
+                <button type="button" onMouseDown={keepFocus} onClick={() => setAmountPaid(totalAmount)} className="outline-button" style={{ height: 36, fontSize: 12, fontWeight: 700, justifyContent: 'center', color: 'var(--navy)' }}>
                   Exacto
                 </button>
                 {QUICK_BILLS.map((bill) => (
-                  <button key={bill} type="button" onClick={() => setAmountPaid(bill)} className="outline-button" style={{ height: 36, fontSize: 12, fontWeight: 700, justifyContent: 'center', color: 'var(--navy)' }}>
+                  <button key={bill} type="button" onMouseDown={keepFocus} onClick={() => setAmountPaid(bill)} className="outline-button" style={{ height: 36, fontSize: 12, fontWeight: 700, justifyContent: 'center', color: 'var(--navy)' }}>
                     ${(bill / 1000).toFixed(0)}k
                   </button>
                 ))}
@@ -289,6 +313,7 @@ export function POSPaymentModal({
                     <button
                       key={m}
                       type="button"
+                      onMouseDown={keepFocus}
                       onClick={() => setMixedRestMethod?.(m)}
                       className={mixedRestMethod === m ? 'primary-button compact' : 'outline-button compact'}
                       style={{ flex: 1, height: 40, fontSize: 12, justifyContent: 'center' }}

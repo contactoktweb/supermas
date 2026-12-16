@@ -300,10 +300,15 @@ export function SaleDetailDrawer({
 
                     <div className="stat-card" style={{ padding: 12 }}>
                       <div className="stat-text">
-                        <span style={{ fontSize: 11 }}>Margen (%)</span>
+                        <span style={{ fontSize: 11 }}>Margen (sin IVA)</span>
                         <strong style={{ fontSize: 15, color: 'var(--navy)' }}>
-                          {sale.profitMarginPercent}%
+                          {sale.profitMarginPercent.toLocaleString('es-CO')}%
                         </strong>
+                        {sale.markupPercent !== undefined && sale.totalCost > 0 && (
+                          <small style={{ fontSize: 10, color: '#64748b' }}>
+                            {sale.markupPercent.toLocaleString('es-CO')}% sobre el costo
+                          </small>
+                        )}
                       </div>
                     </div>
                   </div>

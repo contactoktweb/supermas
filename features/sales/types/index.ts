@@ -54,6 +54,8 @@ export interface Sale {
   totalCost: number
   totalProfit: number
   profitMarginPercent: number
+  /** Utilidad sobre el costo (%) */
+  markupPercent?: number
   paymentMethod: PaymentMethod
   paymentStatus: PaymentStatus
   status: SaleStatus

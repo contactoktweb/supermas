@@ -142,8 +142,12 @@ export class SalesRepository {
     const taxTotal = Number(s.tax_amount || 0)
     const totalAmount = Number(s.total_amount || 0)
     const totalCost = Number(s.total_cost_amount || 0)
-    const totalProfit = totalAmount - taxTotal - totalCost
-    const profitMarginPercent = totalAmount > 0 ? Math.round((totalProfit / totalAmount) * 100) : 0
+    // Utilidad y margen sobre la venta SIN IVA (el IVA no es ingreso de la empresa). Antes el margen se
+    // dividía por el total con IVA y salía más bajo de lo real (p. ej. 22 % en vez de 25,6 %).
+    const netSales = totalAmount - taxTotal
+    const totalProfit = netSales - totalCost
+    const profitMarginPercent = netSales > 0 ? Number(((totalProfit / netSales) * 100).toFixed(1)) : 0
+    const markupPercent = totalCost > 0 ? Number(((totalProfit / totalCost) * 100).toFixed(1)) : 0
 
     const customerName = cust.company_name || `${cust.first_name || ''} ${cust.last_name || ''}`.trim() || 'Consumidor Final'
     const customerDoc = `${cust.document_type || 'CC'} ${cust.document_number || '222222222222'}`
@@ -172,6 +176,7 @@ export class SalesRepository {
       totalCost,
       totalProfit,
       profitMarginPercent,
+      markupPercent,
       paymentMethod: mapDbPaymentMethodToDomain(s.payment_method),
       paymentStatus: s.payment_status === 'PENDING' || (s.payment_method === 'CREDIT' && Number(s.paid_amount || 0) <= 0)
         ? 'PENDING'

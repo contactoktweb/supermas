@@ -154,9 +154,11 @@ export class SalesCalculationService {
       totalUnits += item.quantity
     }
 
-    const totalProfit = totalAmount - totalCost
-    const profitMarginPercent = totalAmount > 0
-      ? Number(((totalProfit / totalAmount) * 100).toFixed(1))
+    // Sobre la venta sin IVA (el IVA no es utilidad).
+    const netSales = totalAmount - taxTotal
+    const totalProfit = netSales - totalCost
+    const profitMarginPercent = netSales > 0
+      ? Number(((totalProfit / netSales) * 100).toFixed(1))
       : 0
 
     return {

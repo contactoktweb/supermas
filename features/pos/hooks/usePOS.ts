@@ -632,6 +632,45 @@ export function usePOS() {
     [requestAuthorization, applyDiscountInternal]
   )
 
+  // 4c. Descuento a toda la factura: el mismo % en todas las líneas con UN código del encargado.
+  //     Quitarlo no necesita código. Los productos que se agreguen después no lo heredan.
+  const invoiceDiscountPercent = useMemo(() => {
+    if (cart.length === 0) return 0
+    const first = cart[0].discountPercent || 0
+    return cart.every((i) => (i.discountPercent || 0) === first) ? first : 0
+  }, [cart])
+
+  const applyInvoiceDiscount = useCallback(
+    (percent: number, reason?: string) => {
+      const lines = cartRef.current
+      if (lines.length === 0) return
+      const clamped = Math.min(100, Math.max(0, percent))
+      const applyAll = () => {
+        for (const l of cartRef.current) applyDiscountInternal(l.productId, clamped, clamped > 0 ? reason : undefined)
+      }
+      if (clamped <= 0) {
+        applyAll()
+        return
+      }
+      const total = lines.reduce((a, l) => a + l.total, 0)
+      requestAuthorization({
+        action: 'DISCOUNT',
+        productId: lines[0].productId,
+        title: `Descuento del ${clamped}% a toda la factura`,
+        description: `${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}${reason ? ` · ${reason}` : ''}`,
+        details: {
+          scope: 'INVOICE',
+          discount_percent: clamped,
+          reason: reason || null,
+          invoice_total_before: Math.round(total),
+          lines: lines.map(lineSummary),
+        },
+        run: applyAll,
+      })
+    },
+    [requestAuthorization, applyDiscountInternal]
+  )
+
   // 5. Scan Barcode directly
   const focusProductSearch = useCallback(() => {
     if (typeof window === 'undefined') return
@@ -868,6 +907,8 @@ export function usePOS() {
     focusProductSearch,
     updateQuantity,
     applyDiscount,
+    applyInvoiceDiscount,
+    invoiceDiscountPercent,
     removeFromCart,
     clearCart,
     // Autorizaciones

@@ -17,6 +17,10 @@ interface POSCartProps {
   onOpenDiscountModal?: (item: POSCartItemType) => void
   onRemoveItem: (productId: string) => void
   onClearCart: () => void
+  /** Abre el descuento a toda la factura (pide código del encargado) */
+  onOpenInvoiceDiscount?: () => void
+  /** % de descuento aplicado a toda la factura (0 si no hay) */
+  invoiceDiscountPercent?: number
   onOpenPaymentModal?: () => void
   onCheckout?: () => void
 }
@@ -40,6 +44,8 @@ export function POSCart({
   onOpenDiscountModal,
   onRemoveItem,
   onClearCart,
+  onOpenInvoiceDiscount,
+  invoiceDiscountPercent = 0,
   onOpenPaymentModal,
   onCheckout,
 }: POSCartProps) {
@@ -260,15 +266,29 @@ export function POSCart({
           </div>
 
           {activeCart.length > 0 && (
-            <button
-              type="button"
-          onMouseDown={(e) => e.preventDefault()}
-              onClick={onClearCart}
-              className="text-link"
-              style={{ fontSize: 11, color: 'var(--red)' }}
-            >
-              Vaciar carrito
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+              {onOpenInvoiceDiscount && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onOpenInvoiceDiscount}
+                  className="outline-button compact"
+                  style={{ height: 28, fontSize: 11, padding: '0 10px', color: 'var(--navy)' }}
+                  title="Descuento a toda la factura (con código del encargado)"
+                >
+                  % {invoiceDiscountPercent > 0 ? `Descuento ${invoiceDiscountPercent}%` : 'Descuento factura'}
+                </button>
+              )}
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onClearCart}
+                className="text-link"
+                style={{ fontSize: 11, color: 'var(--red)' }}
+              >
+                Vaciar carrito
+              </button>
+            </div>
           )}
         </div>
 

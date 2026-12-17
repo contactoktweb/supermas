@@ -13,6 +13,7 @@ import { POSPaymentModal } from './POSPaymentModal'
 import { POSTicketReceiptModal, type POSReceiptRef } from './POSTicketReceiptModal'
 import { POSDailySalesDrawer } from './POSDailySalesDrawer'
 import { POSDiscountModal } from './POSDiscountModal'
+import { POSInvoiceDiscountModal } from './POSInvoiceDiscountModal'
 import { POSAuthorizationModal } from './POSAuthorizationModal'
 import { POSReturnModal } from './POSReturnModal'
 import { useCustomerDisplayBroadcast } from '../customer-display/useCustomerDisplayBroadcast'
@@ -23,6 +24,7 @@ interface POSViewProps {
 
 export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
   const [isReturnOpen, setIsReturnOpen] = useState(false)
+  const [isInvoiceDiscountOpen, setIsInvoiceDiscountOpen] = useState(false)
   const [reprintReceipt, setReprintReceipt] = useState<POSReceiptRef | null>(null)
   const [returnSaleId, setReturnSaleId] = useState<string | null>(null)
   const [isCompanyConfigured, setIsCompanyConfigured] = useState(true)
@@ -64,6 +66,8 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
     cart,
     addToCart,
     focusProductSearch,
+    applyInvoiceDiscount,
+    invoiceDiscountPercent,
     updateQuantity,
     applyDiscount,
     removeFromCart,
@@ -316,12 +320,23 @@ export const POSView: React.FC<POSViewProps> = ({ onExit }) => {
               openPayment()
             }}
             onClearCart={clearCart}
+            onOpenInvoiceDiscount={() => setIsInvoiceDiscountOpen(true)}
+            invoiceDiscountPercent={invoiceDiscountPercent}
           />
         </aside>
       </main>
 
       {/* 3. Interactive Modals & Drawers */}
       
+      <POSInvoiceDiscountModal
+        isOpen={isInvoiceDiscountOpen}
+        onClose={() => setIsInvoiceDiscountOpen(false)}
+        totalAmount={totals.totalAmount || 0}
+        itemCount={cart.length}
+        currentPercent={invoiceDiscountPercent}
+        onApply={(percent, reason) => applyInvoiceDiscount(percent, reason)}
+      />
+
       {/* Customer Lookup & Select Modal */}
       <POSCustomerModal
         isOpen={isCustomerModalOpen}

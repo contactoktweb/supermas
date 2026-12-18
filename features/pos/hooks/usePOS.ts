@@ -663,6 +663,8 @@ export function usePOS() {
           discount_percent: clamped,
           reason: reason || null,
           invoice_total_before: Math.round(total),
+          // El servidor acepta el descuento solo en estos productos (migración 110).
+          product_ids: lines.map((l) => l.productId),
           lines: lines.map(lineSummary),
         },
         run: applyAll,

@@ -391,6 +391,11 @@ export function usePOS() {
   }, [isCustomerModalOpen, handleSearchCustomers])
 
   // 4. Cart Operations
+  // Descuento autorizado para toda la factura: los productos que se agreguen después lo heredan.
+  const [invoiceDiscount, setInvoiceDiscount] = useState<{ percent: number; reason?: string } | null>(null)
+  const invoiceDiscountRef = useRef(invoiceDiscount)
+  invoiceDiscountRef.current = invoiceDiscount
+
   const addToCart = useCallback((product: POSProduct, customQuantity: number = 1) => {
     if (!currentCustomer) return
 
@@ -422,7 +427,13 @@ export function usePOS() {
           return prevCart
         }
 
-        const { subtotal, taxAmount, total } = computePOSLineAmounts(customQuantity, unitPrice, 0, taxRatePercent)
+        const inheritedDiscount = invoiceDiscountRef.current?.percent ?? 0
+        const { subtotal, taxAmount, total, discountAmount: inheritedDiscountAmount } = computePOSLineAmounts(
+          customQuantity,
+          unitPrice,
+          inheritedDiscount,
+          taxRatePercent
+        )
 
         return [
           ...prevCart,
@@ -436,8 +447,9 @@ export function usePOS() {
             imageUrl: product.imageUrl,
             quantity: customQuantity,
             unitPrice,
-            discountPercent: 0,
-            discountAmount: 0,
+            discountPercent: inheritedDiscount,
+            discountAmount: inheritedDiscountAmount ?? 0,
+            ...(inheritedDiscount > 0 ? { discountReason: invoiceDiscountRef.current?.reason } : {}),
             taxRatePercent,
             taxAmount,
             subtotal,
@@ -532,6 +544,7 @@ export function usePOS() {
 
   const clearCartInternal = useCallback(() => {
     setCart([])
+    setInvoiceDiscount(null)
     checkoutKeyRef.current = null
   }, [])
 
@@ -636,9 +649,14 @@ export function usePOS() {
   //     Quitarlo no necesita código. Los productos que se agreguen después no lo heredan.
   const invoiceDiscountPercent = useMemo(() => {
     if (cart.length === 0) return 0
+    if (invoiceDiscount) return invoiceDiscount.percent
     const first = cart[0].discountPercent || 0
     return cart.every((i) => (i.discountPercent || 0) === first) ? first : 0
-  }, [cart])
+  }, [cart, invoiceDiscount])
+  // Carrito vacío (venta cobrada o vaciada a mano): el descuento de factura termina.
+  useEffect(() => {
+    if (cart.length === 0 && invoiceDiscountRef.current) setInvoiceDiscount(null)
+  }, [cart.length])
 
   const applyInvoiceDiscount = useCallback(
     (percent: number, reason?: string) => {
@@ -647,6 +665,7 @@ export function usePOS() {
       const clamped = Math.min(100, Math.max(0, percent))
       const applyAll = () => {
         for (const l of cartRef.current) applyDiscountInternal(l.productId, clamped, clamped > 0 ? reason : undefined)
+        setInvoiceDiscount(clamped > 0 ? { percent: clamped, reason } : null)
       }
       if (clamped <= 0) {
         applyAll()
@@ -663,7 +682,7 @@ export function usePOS() {
           discount_percent: clamped,
           reason: reason || null,
           invoice_total_before: Math.round(total),
-          // El servidor acepta el descuento solo en estos productos (migración 110).
+          // Productos al autorizar; el servidor acepta el % en todas las líneas de esa venta (migración 111).
           product_ids: lines.map((l) => l.productId),
           lines: lines.map(lineSummary),
         },

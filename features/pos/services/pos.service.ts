@@ -17,6 +17,7 @@ import {
 } from '../types'
 import { getCustomerCreditStatus } from '../utils/customer-credit'
 import { computePOSLineAmounts } from '../utils/line-amounts'
+import { isCashReceivedTooHigh } from '../utils/cash-received'
 
 const DEFAULT_POS_USER: POSUserContext = {
   userId: '',
@@ -422,6 +423,9 @@ export class POSService {
       throw new Error(
         `El valor recibido ($${amountPaid.toLocaleString('es-CO')}) no cubre el total de la venta ($${totalAmount.toLocaleString('es-CO')}).`
       )
+    }
+    if (validated.paymentMethod === 'EFECTIVO' && isCashReceivedTooHigh(amountPaid, totalAmount)) {
+      throw new Error('El valor recibido es demasiado alto. Revisa que no se haya escaneado un código en el campo "Recibido".')
     }
     if (validated.paymentMethod === 'CREDITO') {
       const credit = getCustomerCreditStatus(customer, Math.round(totalAmount))

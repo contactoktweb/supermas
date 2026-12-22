@@ -7,6 +7,7 @@ import { POS_CARD_PAYMENTS_ENABLED } from '../schemas/pos.schema'
 import { SelectField } from '@/components/ui/SelectField'
 import { getCustomerCreditStatus } from '../utils/customer-credit'
 import { MoneyInput } from './MoneyInput'
+import { isCashReceivedTooHigh } from '../utils/cash-received'
 
 interface POSPaymentModalProps {
   isOpen: boolean
@@ -89,6 +90,7 @@ export function POSPaymentModal({
   const amountDue = Math.round(totalAmount)
   const change = Math.max(0, amountPaid - amountDue)
   const isInsufficient = isCash && amountPaid < amountDue
+  const isTooHigh = isCash && isCashReceivedTooHigh(amountPaid, amountDue)
   const needsBank = paymentMethod === 'TARJETA' || paymentMethod === 'TRANSFERENCIA' || paymentMethod === 'MIXTO'
   const usableAccounts = bankAccounts.filter((a) => a.hasLedger)
   const mixedInvalid = paymentMethod === 'MIXTO' && (mixedCashAmount <= 0 || mixedCashAmount >= totalAmount)
@@ -149,7 +151,7 @@ export function POSPaymentModal({
 
   // Enter cobra de una (la tirilla se imprime sola si está activada la impresión automática).
   const canConfirmNow =
-    !loading && !isInsufficient && totalAmount > 0 && !bankMissing && !mixedInvalid && !creditBlocked && !approvalMissing
+    !loading && !isInsufficient && !isTooHigh && totalAmount > 0 && !bankMissing && !mixedInvalid && !creditBlocked && !approvalMissing
   const enterConfirmRef = useRef<() => void>(() => {})
   enterConfirmRef.current = () => {
     if (canConfirmNow) void onConfirmPayment()
@@ -173,7 +175,7 @@ export function POSPaymentModal({
   const totalUnits = totals.totalUnits || totals.itemCount || 0
   const taxTotal = totals.taxTotal || totals.taxAmount || 0
   const confirmDisabled =
-    loading || isInsufficient || totalAmount <= 0 || bankMissing || mixedInvalid || creditBlocked || approvalMissing
+    loading || isInsufficient || isTooHigh || totalAmount <= 0 || bankMissing || mixedInvalid || creditBlocked || approvalMissing
 
   const sectionLabel: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }
   const bigInput = (invalid: boolean): React.CSSProperties => ({
@@ -273,14 +275,20 @@ export function POSPaymentModal({
                   <span style={sectionLabel}>Recibido</span>
                   <span style={{ position: 'relative', display: 'block' }}>
                     <span aria-hidden="true" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 20, fontWeight: 800, color: '#94a3b8' }}>$</span>
-                    <MoneyInput ref={cashInputRef} value={amountPaid} emptyWhenZero onValueChange={setAmountPaid} placeholder="0" style={bigInput(isInsufficient)} />
+                    <MoneyInput ref={cashInputRef} value={amountPaid} emptyWhenZero onValueChange={setAmountPaid} placeholder="0" style={bigInput(isInsufficient || isTooHigh)} />
                   </span>
                 </label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '0 4px 6px' }}>
-                  <span style={sectionLabel}>{isInsufficient ? 'Falta' : 'Cambio'}</span>
-                  <strong style={{ fontSize: 28, fontWeight: 900, lineHeight: 1.1, color: isInsufficient ? '#b91c1c' : '#15803d' }}>
-                    {formatCOP(isInsufficient ? amountDue - amountPaid : change)}
-                  </strong>
+                  <span style={sectionLabel}>{isInsufficient ? 'Falta' : isTooHigh ? 'Revisa' : 'Cambio'}</span>
+                  {isTooHigh ? (
+                    <strong style={{ fontSize: 13, fontWeight: 800, lineHeight: 1.3, color: '#b91c1c' }}>
+                      Valor recibido demasiado alto. ¿Se escaneó un código aquí?
+                    </strong>
+                  ) : (
+                    <strong style={{ fontSize: 28, fontWeight: 900, lineHeight: 1.1, color: isInsufficient ? '#b91c1c' : '#15803d' }}>
+                      {formatCOP(isInsufficient ? amountDue - amountPaid : change)}
+                    </strong>
+                  )}
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>

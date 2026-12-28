@@ -6669,8 +6669,10 @@ html, body {
 
 /* Impresión de documentos abiertos en un drawer (p. ej. acta de recepción): solo sale ese documento. */
 @media print {
-  body * { visibility: hidden !important; }
-  .print-area, .print-area * { visibility: visible !important; }
+  /* Solo si hay un área marcada para imprimir abierta; si no, las hojas propias (comprobante 15×20,
+     representación gráfica DIAN) salían en blanco. */
+  body:has(.print-area) * { visibility: hidden !important; }
+  body:has(.print-area) .print-area, body:has(.print-area) .print-area * { visibility: visible !important; }
   .print-area { position: absolute !important; inset: 0 !important; width: 100% !important; max-width: none !important; height: auto !important; overflow: visible !important; box-shadow: none !important; animation: none !important; }
   .print-area button, .print-area .drawer-footer { display: none !important; }
   .drawer-backdrop { background: none !important; backdrop-filter: none !important; }

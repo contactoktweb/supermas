@@ -36,11 +36,18 @@ export const customerReceiptCss = `
   .cr-grid dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .cr-customer { margin-top: 4px; padding-top: 4px; border-top: 1px solid #999; }
   .cr-span { grid-column: span 3; }
+  /* Anula los estilos generales de las tablas de la app (ancho mínimo de 1050 px, texto gris y sin
+     salto de línea), que sacaban la tabla de la hoja. */
+  .cr-sheet table { min-width: 0; }
+  .cr-sheet th { background: none; color: #000; letter-spacing: normal; }
+  .cr-sheet td { color: #000; font-size: inherit; border-top: 0; white-space: normal; }
+  .cr-sheet tbody tr:hover { background: none; box-shadow: none; }
   .cr-table { width: 100%; border-collapse: collapse; }
+  .cr-table td:nth-child(2) { overflow-wrap: anywhere; }
   .cr-table th { font-size: 8.5px; text-transform: uppercase; text-align: left; border-bottom: 1px solid #000; padding: 3px 2px; }
   .cr-table td { border-bottom: 1px dotted #888; padding: 3px 2px; vertical-align: top; }
   .cr-table tr { break-inside: avoid; }
-  .cr-num { text-align: right !important; white-space: nowrap; }
+  .cr-sheet .cr-num { text-align: right; white-space: nowrap; overflow-wrap: normal; }
   .cr-line-note { display: block; font-size: 9px; color: #333; }
   .cr-empty { text-align: center; padding: 10px 2px; }
   .cr-footnote { font-size: 8.5px; color: #333; margin-top: 2px !important; }
@@ -49,11 +56,11 @@ export const customerReceiptCss = `
   .cr-payments ul { list-style: none; margin: 0; padding: 0; }
   .cr-payments li { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
   .cr-strong { font-weight: 800; }
-  .cr-totals { border-collapse: collapse; min-width: 52mm; }
+  .cr-sheet .cr-totals { width: auto; border-collapse: collapse; min-width: 52mm; }
   .cr-totals th { text-align: left; font-weight: 500; padding: 1px 8px 1px 0; }
   .cr-totals td { padding: 1px 0; }
   .cr-base { font-size: 8.5px; color: #333; }
-  .cr-grand th, .cr-grand td { font-size: 13px; font-weight: 800; border-top: 1.5px solid #000; padding-top: 3px; }
+  .cr-sheet .cr-grand th, .cr-sheet .cr-grand td { font-size: 13px; font-weight: 800; border-top: 1.5px solid #000; padding-top: 3px; }
   .cr-fiscal { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; border-top: 1px solid #000; padding-top: 6px; font-size: 9px; break-inside: avoid; }
   .cr-fiscal-text { display: flex; flex-direction: column; gap: 3px; }
   .cr-mono { font-family: ui-monospace, Menlo, monospace; word-break: break-all; font-size: 8px; }

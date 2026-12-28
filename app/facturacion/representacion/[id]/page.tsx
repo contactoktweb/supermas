@@ -69,10 +69,15 @@ export default function InvoiceRepresentationPage() {
         .fe-row { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
         .fe-box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; }
         .fe-muted { color: #475569; }
+        /* Anula los estilos generales de las tablas de la app (ancho mínimo de 1050 px, gris, sin salto de línea) */
+        .fe-doc table { min-width: 0; }
+        .fe-doc td { color: inherit; font-size: inherit; white-space: normal; border-top: 0; }
+        .fe-doc tbody tr:hover { background: none; box-shadow: none; }
         .fe-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+        .fe-table td:nth-child(3) { overflow-wrap: anywhere; }
         .fe-table th, .fe-table td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; text-align: left; }
         .fe-table th { background: #f1f5f9; font-size: 11px; }
-        .fe-num { text-align: right !important; white-space: nowrap; }
+        .fe-doc .fe-num { text-align: right; white-space: nowrap; overflow-wrap: normal; }
         .fe-banner { padding: 8px 10px; border-radius: 6px; font-weight: 700; margin-bottom: 12px; }
         .fe-actions { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 12px; }
         .fe-actions button { height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #001B5C; background: #001B5C; color: #fff; font-weight: 700; cursor: pointer; }
@@ -188,7 +193,7 @@ export default function InvoiceRepresentationPage() {
         </div>
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
           {qr && <div style={{ width: 140, height: 140 }} dangerouslySetInnerHTML={{ __html: qr }} aria-label="Código QR DIAN" />}
-          <table style={{ borderCollapse: 'collapse', minWidth: 220 }}>
+          <table style={{ borderCollapse: 'collapse', width: 'auto', minWidth: 220 }}>
             <tbody>
               <tr><td>Subtotal (base)</td><td className="fe-num">{cop(invoice.subtotal)}</td></tr>
               {invoice.taxesBreakdown.map((t) => (

@@ -657,6 +657,14 @@ export function usePOS() {
   useEffect(() => {
     if (cart.length === 0 && invoiceDiscountRef.current) setInvoiceDiscount(null)
   }, [cart.length])
+  // Cada venta nueva empieza en Efectivo, sin el medio de pago ni los datos de la venta anterior
+  // (se haya cobrado, vaciado o quitado producto por producto).
+  useEffect(() => {
+    if (cart.length > 0) return
+    setPaymentMethod('EFECTIVO')
+    setMixedCashAmount(0)
+    setCardApprovalCode('')
+  }, [cart.length])
 
   const applyInvoiceDiscount = useCallback(
     (percent: number, reason?: string) => {

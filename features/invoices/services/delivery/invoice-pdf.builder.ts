@@ -3,6 +3,7 @@
  * Se arma con el mismo documento fiscal del XML: emisor, adquiriente, líneas, impuestos, totales,
  * resolución de numeración, CUFE/CUDE y código QR de consulta en la DIAN.
  */
+import { SOFTWARE_CREDIT_TEXT, SOFTWARE_CREDIT_URL } from '@/lib/software-credit'
 import { readFileSync } from 'fs'
 import path from 'path'
 import { PdfColor, SimplePdf, wrapText } from '@/lib/pdf/simple-pdf'
@@ -276,6 +277,7 @@ export function buildInvoicePdf({ document: doc, cufe, qrContent, validation }: 
   for (let i = 0; i < total; i++) {
     pdf.goToPage(i)
     pdf.line(MARGIN, pdf.height - 34, right, pdf.height - 34, LINE)
+    pdf.text(MARGIN, pdf.height - 22, `${SOFTWARE_CREDIT_TEXT} · ${SOFTWARE_CREDIT_URL}`, { size: 7, color: MUTED })
     pdf.text(right, pdf.height - 22, `Página ${i + 1} de ${total}`, { size: 7, color: MUTED, align: 'right' })
   }
 

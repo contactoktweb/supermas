@@ -1,5 +1,6 @@
 'use client'
 
+import { SOFTWARE_CREDIT_TEXT, SOFTWARE_CREDIT_URL } from '@/lib/software-credit'
 import React, { forwardRef, useMemo } from 'react'
 import { qrSvg } from '@/lib/qr/qr-svg'
 import { CustomerReceiptData } from '@/features/customer-receipt'
@@ -134,6 +135,11 @@ export const POSThermalTicket = forwardRef<HTMLDivElement, POSThermalTicketProps
 
       <hr className="tk-sep" />
       <p className="tk-center tk-thanks">¡Gracias por su compra en Super Más!</p>
+      <hr className="tk-sep" />
+      <div className="tk-center tk-credit">
+        <p>{SOFTWARE_CREDIT_TEXT}</p>
+        <p>{SOFTWARE_CREDIT_URL}</p>
+      </div>
     </div>
   )
 })

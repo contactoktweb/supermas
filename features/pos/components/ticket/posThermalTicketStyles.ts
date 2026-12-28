@@ -30,6 +30,7 @@ export const posThermalTicketStyles = `
   .tk-qr { width: 52mm; height: 52mm; max-width: 100%; margin: 6px auto 2px; }
   .tk-qr svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; image-rendering: pixelated; }
   .tk-thanks { font-weight: 400; font-size: 11.5px; }
+  .tk-credit { font-size: 10px; }
 `
 
 /**

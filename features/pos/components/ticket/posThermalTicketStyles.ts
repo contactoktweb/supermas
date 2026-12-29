@@ -31,6 +31,8 @@ export const posThermalTicketStyles = `
   .tk-qr svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; image-rendering: pixelated; }
   .tk-thanks { font-weight: 400; font-size: 11.5px; }
   .tk-credit { font-size: 10px; }
+  /* Única línea en negrilla de la tirilla: el plazo de devolución. */
+  .tk .tk-policy { font-size: 11.5px; font-weight: 700 !important; }
 `
 
 /**

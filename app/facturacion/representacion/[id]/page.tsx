@@ -7,6 +7,7 @@
  * líneas, impuestos, totales, CUFE y código QR de consulta en la DIAN.
  */
 
+import { RETURN_POLICY_TEXT } from '@/lib/return-policy'
 import { SOFTWARE_CREDIT_TEXT, SOFTWARE_CREDIT_URL } from '@/lib/software-credit'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
@@ -186,6 +187,7 @@ export default function InvoiceRepresentationPage() {
           <div className="fe-muted" style={{ marginTop: 8 }}>
             Software propio: Super Más ERP · Proveedor tecnológico: el mismo facturador (NIT {company?.tax_id}-{company?.verification_digit}).
           </div>
+          {!isNote && <div style={{ fontWeight: 800, margin: '6px 0' }}>{RETURN_POLICY_TEXT}</div>}
           <div className="fe-muted">{SOFTWARE_CREDIT_TEXT} · {SOFTWARE_CREDIT_URL}</div>
           {invoice.dianResponseDate && (
             <div className="fe-muted">Validación DIAN: {new Date(invoice.dianResponseDate).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</div>

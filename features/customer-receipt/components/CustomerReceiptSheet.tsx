@@ -1,5 +1,6 @@
 'use client'
 
+import { RETURN_POLICY_TEXT } from '@/lib/return-policy'
 import { SOFTWARE_CREDIT_TEXT, SOFTWARE_CREDIT_URL } from '@/lib/software-credit'
 import React, { useMemo } from 'react'
 import { qrSvg } from '@/lib/qr/qr-svg'
@@ -198,6 +199,7 @@ export function CustomerReceiptSheet({ data }: Props) {
       )}
 
       <footer className="cr-foot">
+        <p className="cr-policy">{RETURN_POLICY_TEXT}</p>
         <p className="cr-thanks">Gracias por su compra</p>
         <p className="cr-footnote">{SOFTWARE_CREDIT_TEXT} · {SOFTWARE_CREDIT_URL}</p>
       </footer>

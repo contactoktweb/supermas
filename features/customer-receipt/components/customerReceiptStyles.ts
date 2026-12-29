@@ -67,6 +67,7 @@ export const customerReceiptCss = `
   .cr-qr { width: 26mm; height: 26mm; }
   .cr-qr svg { width: 100%; height: 100%; display: block; }
   .cr-foot { margin-top: auto; padding-top: 6px; border-top: 1px solid #000; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .cr-policy { font-size: 11px; font-weight: 800; }
   .cr-thanks { font-size: 11.5px; font-weight: 800; }
   .cr-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
